@@ -60,7 +60,9 @@ type protectedResourceMetadata struct {
 
 type serverConfig struct {
 	httpAddr      string
-	authPath      string
+	authEnabled   bool
+	apiKeyAuth    bool
+	apiKeyDB      string
 	rateLimit     int
 	oauthIssuer   string
 	oauthJWKSURL  string
@@ -73,8 +75,11 @@ func parseServerConfig(args []string) (serverConfig, error) {
 	// which a process-wide `-http` flag would break.
 	fs := flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
 	httpAddr := fs.String("http", "", "host:port for streamable HTTP transport; empty means stdio")
-	authPath := fs.String("auth", "", "Bolt database path for HTTP API key authentication; empty means authentication is off")
+	authEnabled := fs.Bool("auth", false, "enable HTTP authentication")
+	apiKeyAuth := fs.Bool("api-key-auth", false, "enable HTTP API key authentication")
+	apiKeyDB := fs.String("api-key-db", "", "Bolt database path for HTTP API key authentication")
 	rateLimit := fs.Int("rate-limit", 0, "sustained HTTP requests per second per identity; zero uses defaults")
+	oauthEnabled := fs.Bool("oauth", false, "enable HTTP OAuth resource-server authentication")
 	oauthIssuer := fs.String("oauth-issuer", "", "OAuth token issuer for HTTP resource-server authentication")
 	oauthJWKSURL := fs.String("oauth-jwks-url", "", "OAuth JWKS URL for HTTP resource-server authentication")
 	oauthAudience := fs.String("oauth-audience", "", "OAuth resource identifier and required token audience")
@@ -82,21 +87,20 @@ func parseServerConfig(args []string) (serverConfig, error) {
 		return serverConfig{}, err
 	}
 
-	authSet := false
 	rateLimitSet := false
 	fs.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "auth":
-			authSet = true
-		case "rate-limit":
+		if f.Name == "rate-limit" {
 			rateLimitSet = true
 		}
 	})
 
 	config := serverConfig{
 		httpAddr:      *httpAddr,
-		authPath:      *authPath,
+		authEnabled:   *authEnabled,
+		apiKeyAuth:    *apiKeyAuth,
+		apiKeyDB:      strings.TrimSpace(*apiKeyDB),
 		rateLimit:     *rateLimit,
+		oauthEnabled:  *oauthEnabled,
 		oauthIssuer:   strings.TrimSpace(*oauthIssuer),
 		oauthJWKSURL:  strings.TrimSpace(*oauthJWKSURL),
 		oauthAudience: strings.TrimSpace(*oauthAudience),
@@ -105,8 +109,8 @@ func parseServerConfig(args []string) (serverConfig, error) {
 	if config.httpAddr != "" && strings.TrimSpace(config.httpAddr) == "" {
 		return serverConfig{}, errors.New("-http flag value is whitespace-only")
 	}
-	if config.authPath != "" && strings.TrimSpace(config.authPath) == "" {
-		return serverConfig{}, errors.New("-auth flag value is whitespace-only")
+	if *apiKeyDB != config.apiKeyDB {
+		return serverConfig{}, errors.New("-api-key-db flag value must not contain leading or trailing whitespace")
 	}
 	if config.rateLimit < 0 {
 		return serverConfig{}, errors.New("-rate-limit must not be negative")
@@ -120,19 +124,36 @@ func parseServerConfig(args []string) (serverConfig, error) {
 			oauthValuesSet++
 		}
 	}
+	if config.apiKeyAuth && !config.authEnabled {
+		return serverConfig{}, errors.New("-api-key-auth requires -auth")
+	}
+	if config.oauthEnabled && !config.authEnabled {
+		return serverConfig{}, errors.New("-oauth requires -auth")
+	}
+	if config.authEnabled && !config.apiKeyAuth && !config.oauthEnabled {
+		return serverConfig{}, errors.New("-auth requires at least one authentication method: -api-key-auth or -oauth")
+	}
+	if config.apiKeyAuth && config.apiKeyDB == "" {
+		return serverConfig{}, errors.New("-api-key-auth requires -api-key-db")
+	}
+	if config.apiKeyDB != "" && !config.apiKeyAuth {
+		return serverConfig{}, errors.New("-api-key-db requires -api-key-auth")
+	}
 	if oauthValuesSet != 0 && oauthValuesSet != 3 {
 		return serverConfig{}, errors.New("-oauth-issuer, -oauth-jwks-url, and -oauth-audience must be set together")
 	}
-	config.oauthEnabled = oauthValuesSet == 3
+	if config.oauthEnabled && oauthValuesSet != 3 {
+		return serverConfig{}, errors.New("-oauth requires -oauth-issuer, -oauth-jwks-url, and -oauth-audience")
+	}
+	if oauthValuesSet != 0 && !config.oauthEnabled {
+		return serverConfig{}, errors.New("OAuth configuration requires -oauth")
+	}
 	if config.httpAddr == "" {
-		if authSet {
-			return serverConfig{}, errors.New("-auth requires -http")
+		if config.authEnabled || config.apiKeyAuth || config.apiKeyDB != "" || config.oauthEnabled || oauthValuesSet != 0 {
+			return serverConfig{}, errors.New("authentication requires -http")
 		}
 		if rateLimitSet {
 			return serverConfig{}, errors.New("-rate-limit requires -http")
-		}
-		if config.oauthEnabled {
-			return serverConfig{}, errors.New("OAuth authentication requires -http")
 		}
 	}
 	return config, nil
@@ -193,8 +214,8 @@ func main() {
 	}
 
 	var store *auth.Store
-	if config.authPath != "" {
-		store, err = auth.OpenDatabase(config.authPath)
+	if config.apiKeyAuth {
+		store, err = auth.OpenDatabase(config.apiKeyDB)
 		if err != nil {
 			zap.S().Fatalf("Failed to open auth database: %v", err)
 		}

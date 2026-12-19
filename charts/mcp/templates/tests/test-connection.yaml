@@ -22,7 +22,7 @@ spec:
       env:
         - name: MCP_E2E_BASE_URL
           value: "http://{{ include "mcp.fullname" . }}:{{ .Values.service.port }}"
-        - name: MCP_E2E_AUTH_ENABLED
-          value: {{ .Values.auth.enabled | quote }}
+        - name: MCP_E2E_APIKEY_ENABLED
+          value: {{ and .Values.auth.enabled .Values.auth.apikey.enabled | quote }}
       securityContext:
         {{- toYaml .Values.securityContext | nindent 8 }}

@@ -1,4 +1,4 @@
-{{- if .Values.auth.enabled }}
+{{- if and .Values.auth.enabled .Values.auth.apikey.enabled }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -10,8 +10,8 @@ spec:
     - ReadWriteOnce
   resources:
     requests:
-      storage: {{ .Values.auth.storage.size }}
-  {{- with .Values.auth.storage.storageClass }}
+      storage: {{ .Values.auth.apikey.storage.size }}
+  {{- with .Values.auth.apikey.storage.storageClass }}
   storageClassName: {{ . }}
   {{- end }}
 {{- end }}
