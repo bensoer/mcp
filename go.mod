@@ -7,6 +7,7 @@ toolchain go1.27.5
 require (
 	github.com/MicahParks/keyfunc/v3 v3.9.2
 	github.com/adrg/frontmatter v0.2.0
+	github.com/agnivade/levenshtein v1.2.2
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/golang-nlp/stopwords v1.0.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0

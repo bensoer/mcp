@@ -2,12 +2,14 @@ package tools
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"mcp/internal/models"
 	"mcp/internal/utils"
 
 	"github.com/adrg/frontmatter"
+	"github.com/agnivade/levenshtein"
 	"github.com/golang-nlp/stopwords"
 )
 
@@ -39,6 +41,83 @@ func ListAllMetadata(finder utils.AssetsFinder) ([]ResourceMetadata, error) {
 	}
 
 	return resources, nil
+}
+
+// similarityCutoff is the minimum normalized Levenshtein similarity required
+// for a URI suggestion. The cutoff is pinned by the anchor table below so corpus
+// changes cannot silently alter suggestion quality.
+//
+//	input URI                              candidate                         similarity
+//	standards://git/commit-mesages          standards://git/commit-messages  0.968
+//	standards://git/comit                   standards://git/commit-staging   0.700
+//	standards://git/comt                    standards://git/commit-staging   0.667
+//	standards://git/pull-requests           standards://git/commit-messages  0.613
+//	standards://llamas                      standards://git/commit-messages  0.484
+//
+// The 0.65 threshold rejects the invented-topic false positive while retaining
+// the weaker real-typo candidate. Prefer false negatives over false positives.
+const similarityCutoff = 0.65
+
+type uriSimilarity struct {
+	metadata   ResourceMetadata
+	similarity float64
+}
+
+// FindSimilarURIs returns resources in schemePrefix whose full URI is similar
+// to uri according to normalized Levenshtein distance. Results are ordered by
+// descending similarity and then ascending URI. At most limit resources are
+// returned.
+func FindSimilarURIs(finder utils.AssetsFinder, uri string, schemePrefix string, limit int) ([]ResourceMetadata, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+
+	resources, err := ListAllMetadata(finder)
+	if err != nil {
+		return nil, err
+	}
+
+	query := strings.ToLower(strings.TrimSpace(uri))
+	candidates := make([]uriSimilarity, 0, len(resources))
+	for _, resource := range resources {
+		if !strings.HasPrefix(resource.URI, schemePrefix) {
+			continue
+		}
+
+		candidate := strings.ToLower(resource.URI)
+		distance := levenshtein.ComputeDistance(query, candidate)
+		maxLength := max(len([]rune(query)), len([]rune(candidate)))
+		if maxLength == 0 {
+			continue
+		}
+
+		similarity := 1 - float64(distance)/float64(maxLength)
+		if similarity < similarityCutoff {
+			continue
+		}
+
+		candidates = append(candidates, uriSimilarity{
+			metadata:   resource,
+			similarity: similarity,
+		})
+	}
+
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].similarity != candidates[j].similarity {
+			return candidates[i].similarity > candidates[j].similarity
+		}
+		return candidates[i].metadata.URI < candidates[j].metadata.URI
+	})
+
+	if len(candidates) > limit {
+		candidates = candidates[:limit]
+	}
+
+	similar := make([]ResourceMetadata, 0, len(candidates))
+	for _, candidate := range candidates {
+		similar = append(similar, candidate.metadata)
+	}
+	return similar, nil
 }
 
 // filterByPrefix filters resources to only those whose URI starts with the given prefix.
