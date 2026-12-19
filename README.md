@@ -35,10 +35,12 @@ URI:
 | `search_standards` | Search standard metadata and document bodies |
 | `search_workflows` | Search workflow metadata and document bodies |
 | `get_standard` | Return the full Markdown document for one `standards://` URI |
+| `get_workflow` | Return the full Markdown document for one `workflows://` URI |
 
-Use `search_standards` or `discover_standards` to find a valid URI before
-calling `get_standard`. The returned document includes its YAML frontmatter
-and body.
+Use the corresponding `search_*` or `discover_*` tool to find a valid URI before
+calling `get_standard` or `get_workflow`. The returned document includes its
+YAML frontmatter and body. When a well-formed URI does not exist, the error may
+include "Did you mean" suggestions for close URIs from the same scheme.
 
 ## Connect a client
 
@@ -178,16 +180,6 @@ Published GitHub Releases push the container image to `ghcr.io/bensoer/mcp`
 and the Helm chart to `oci://ghcr.io/bensoer/mcp/helm-mcp`. The chart name is
 `helm-mcp`, so it does not replace the `mcp` image in that registry. The
 packaged chart `.tgz` is also attached to the GitHub Release.
-
-## Tools
-
-| Tool | Purpose |
-|------|---------|
-| `discover_standards` | List `standards://` resource metadata. |
-| `discover_workflows` | List `workflows://` resource metadata. |
-| `search_standards` | Search standards metadata and document bodies. |
-| `search_workflows` | Search workflow metadata and document bodies. |
-| `get_workflow` | Return the full Markdown document, including frontmatter, for one `workflows://` URI. Use `search_workflows` or `discover_workflows` to find valid URIs first. |
 
 ## Layout
 

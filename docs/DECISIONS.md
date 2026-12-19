@@ -6,6 +6,7 @@
 - **CLI authentication requires an explicit method**: method flags without `-auth`, or `-auth` without a method, fail at startup. API-key authentication uses `-api-key-auth`; its optional `-api-key-db <path>` defaults to `keys.db` and is only valid when API-key authentication is selected. OAuth authentication uses `-oauth` plus its issuer, JWKS URL, and audience settings. The former `-auth <bolt-path>` form is a breaking migration to `-auth -api-key-auth` with an optional explicit database path.
 - **`assets/` is payload**: standards for other languages are documents this server serves, not this repo's toolchain.
 - **Resource reads include frontmatter**: clients get URI metadata with the markdown body.
+- **Unknown URI suggestions use normalized full-URI Levenshtein similarity**: the `get_standard` and `get_workflow` tools compare the complete lowercased URI against resources in the same scheme, rank by similarity and then URI, and only suggest matches at or above 0.65. The cutoff favors false negatives over confident false positives; anchor tests must be rerun when the URI corpus grows.
 - **`related_resources` is snake_case**: camelCase YAML keys are dropped.
 - **`related_resources` entries are `{uri, when}`**: a bare URI string does not parse. `when` is required and is the only condition for reading that resource.
 - **Interfaces live next to their consumer**: see `AssetsFinder` in `internal/utils/assets.go`.

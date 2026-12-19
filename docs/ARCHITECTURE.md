@@ -19,7 +19,7 @@ graph TD
 | Bootstrap | `internal/server.go` | Register resources and tools |
 | Assets | `internal/utils/assets.go` | Walk and read `assets/` or `MCP_ASSET_ROOT` |
 | Models | `internal/models/` | YAML frontmatter |
-| Tools | `internal/tools/` | Discover and search standards/workflows, and retrieve a full workflow by URI |
+| Tools | `internal/tools/` | Discover and search standards/workflows, retrieve full documents by URI, and suggest close URIs for unknown inputs |
 | Payload | `assets/` | Markdown registered as resources |
 
 Resource reads return the full file, including frontmatter. New documents do not need Go changes. The server reads `assets/` once at startup.
