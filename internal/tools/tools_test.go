@@ -369,6 +369,9 @@ func TestGetWorkflow_BlankURI(t *testing.T) {
 	if !strings.Contains(err.Error(), "search_workflows") || !strings.Contains(err.Error(), "discover_workflows") {
 		t.Errorf("error = %q, want discovery tool recommendations", err)
 	}
+	if strings.Contains(err.Error(), "Did you mean") {
+		t.Errorf("error = %q, want no suggestions for a blank uri", err)
+	}
 }
 
 func TestGetWorkflow_WrongScheme(t *testing.T) {
@@ -393,6 +396,9 @@ func TestGetWorkflow_WrongScheme(t *testing.T) {
 	if !strings.Contains(err.Error(), "get_standard") || !strings.Contains(err.Error(), "search_standards") {
 		t.Errorf("error = %q, want standards tool recommendations", err)
 	}
+	if strings.Contains(err.Error(), "Did you mean") {
+		t.Errorf("error = %q, want no suggestions for a wrong-scheme uri", err)
+	}
 }
 
 func TestGetWorkflow_UnknownURI(t *testing.T) {
@@ -413,6 +419,28 @@ func TestGetWorkflow_UnknownURI(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "search_workflows") || !strings.Contains(err.Error(), "discover_workflows") {
 		t.Errorf("error = %q, want discovery tool recommendations", err)
+	}
+}
+
+func TestGetWorkflow_UnknownURIIncludesSimilarURI(t *testing.T) {
+	finder := &mockAssetsFinder{
+		paths: []string{"workflow.md", "standard.md"},
+		contents: map[string]string{
+			"workflow.md": validAssetYAML("workflows://git/commit-messages", "Commit Messages Workflow"),
+			"standard.md": validAssetYAML("standards://git/commit-messages", "Commit Messages Standard"),
+		},
+	}
+	inputURI := "workflows://git/commit-mesages"
+
+	_, _, err := getWorkflow(t.Context(), nil, GetWorkflowInput{URI: inputURI}, finder)
+	if err == nil {
+		t.Fatal("getWorkflow() expected error for unknown uri")
+	}
+	if !strings.Contains(err.Error(), "Did you mean: workflows://git/commit-messages") {
+		t.Errorf("error = %q, want a workflow-scoped suggestion", err)
+	}
+	if strings.Contains(err.Error(), "standards://git/commit-messages") {
+		t.Errorf("error = %q, want no standards:// suggestion", err)
 	}
 }
 
