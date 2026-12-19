@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -51,7 +52,21 @@ func getWorkflow(
 		return nil, GetWorkflowOutput{}, fmt.Errorf("failed to get workflow %q: %w", uri, err)
 	}
 	if !found {
-		return nil, GetWorkflowOutput{}, fmt.Errorf("workflow URI %q was not found. Use search_workflows or discover_workflows to find valid URIs", uri)
+		suggestions, err := FindSimilarURIs(finder, uri, "workflows://", 3)
+		if err != nil {
+			return nil, GetWorkflowOutput{}, fmt.Errorf("failed to find similar workflow URIs for %q: %w", uri, err)
+		}
+
+		message := fmt.Sprintf("unknown workflows:// URI %q", uri)
+		if len(suggestions) > 0 {
+			uris := make([]string, 0, len(suggestions))
+			for _, suggestion := range suggestions {
+				uris = append(uris, suggestion.URI)
+			}
+			message += fmt.Sprintf(". Did you mean: %s?", strings.Join(uris, ", "))
+		}
+		message += ". Use search_workflows or discover_workflows to find valid URIs"
+		return nil, GetWorkflowOutput{}, errors.New(message)
 	}
 
 	return nil, GetWorkflowOutput{
