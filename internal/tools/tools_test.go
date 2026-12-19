@@ -285,9 +285,6 @@ func TestFindSimilarURIs_RealAssets(t *testing.T) {
 		gotURIs = append(gotURIs, resource.URI)
 	}
 	for _, want := range []string{"standards://git/commit-messages"} {
-		if !hasPrefix(want, "standards://") {
-			t.Fatalf("invalid test expectation %q", want)
-		}
 		found := false
 		for _, gotURI := range gotURIs {
 			if gotURI == want {
