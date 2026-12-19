@@ -41,10 +41,9 @@ func ListAllMetadata(finder utils.AssetsFinder) ([]ResourceMetadata, error) {
 	return resources, nil
 }
 
-// GetContentsByURI walks all assets and returns the unmodified contents of
-// the resource whose frontmatter URI exactly matches uri. Only resources in
-// the requested scheme are considered. The boolean reports whether a matching
-// resource was found.
+// GetContentsByURI returns the unmodified contents of the asset whose
+// frontmatter URI exactly matches uri and starts with schemePrefix. It reports
+// whether a matching resource was found.
 func GetContentsByURI(finder utils.AssetsFinder, uri string, schemePrefix string) ([]byte, bool, error) {
 	assetPaths, err := finder.GetAllAssetPaths()
 	if err != nil {

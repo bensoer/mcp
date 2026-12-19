@@ -15,4 +15,5 @@ var RegisterAll = []func(*mcp.Server, utils.AssetsFinder){
 	RegisterSearchStandardsBootstrap,
 	RegisterSearchWorkflowsBootstrap,
 	RegisterGetStandardBootstrap,
+	RegisterGetWorkflowBootstrap,
 }
