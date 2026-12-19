@@ -62,10 +62,11 @@ func GetContentsByURI(finder utils.AssetsFinder, uri string, schemePrefix string
 			return nil, false, fmt.Errorf("failed to parse frontmatter for asset %s: %w", assetPath, err)
 		}
 
-		if !strings.HasPrefix(meta.URI, schemePrefix) {
+		metaURI := strings.TrimSpace(meta.URI)
+		if !strings.HasPrefix(metaURI, schemePrefix) {
 			continue
 		}
-		if strings.TrimSpace(meta.URI) == uri {
+		if metaURI == uri {
 			return contents, true, nil
 		}
 	}
