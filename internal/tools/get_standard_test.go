@@ -3,6 +3,8 @@ package tools
 import (
 	"strings"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func TestGetStandardReturnsFullDocument(t *testing.T) {
@@ -116,5 +118,26 @@ func TestGetStandardCallTool(t *testing.T) {
 	}
 	if output.Contents != contents {
 		t.Errorf("contents mismatch:\ngot:  %q\nwant: %q", output.Contents, contents)
+	}
+
+	result, err := cs.CallTool(ctx, &mcp.CallToolParams{
+		Name:      GetStandardName,
+		Arguments: map[string]any{},
+	})
+	if err != nil {
+		t.Fatalf("missing uri should reach the tool handler, got client error: %v", err)
+	}
+	if !result.IsError {
+		t.Fatal("missing uri returned a successful tool result")
+	}
+	if len(result.Content) == 0 {
+		t.Fatal("missing uri returned no error content")
+	}
+	textContent, ok := result.Content[0].(*mcp.TextContent)
+	if !ok {
+		t.Fatalf("missing uri error content has type %T, want *mcp.TextContent", result.Content[0])
+	}
+	if !strings.Contains(textContent.Text, "uri is required") {
+		t.Errorf("missing uri error = %q, want uri-required guidance", textContent.Text)
 	}
 }
