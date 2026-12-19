@@ -58,10 +58,21 @@ func getStandard(
 		return nil, GetStandardOutput{}, fmt.Errorf("failed to get standard %q: %w", uri, err)
 	}
 	if !found {
-		return nil, GetStandardOutput{}, fmt.Errorf(
-			"unknown standards:// URI %q. Use search_standards or discover_standards to find the correct URI",
-			in.URI,
-		)
+		suggestions, err := FindSimilarURIs(finder, uri, "standards://", 3)
+		if err != nil {
+			return nil, GetStandardOutput{}, fmt.Errorf("failed to find similar standard URIs for %q: %w", uri, err)
+		}
+
+		message := fmt.Sprintf("unknown standards:// URI %q", uri)
+		if len(suggestions) > 0 {
+			uris := make([]string, 0, len(suggestions))
+			for _, suggestion := range suggestions {
+				uris = append(uris, suggestion.URI)
+			}
+			message += fmt.Sprintf(". Did you mean: %s?", strings.Join(uris, ", "))
+		}
+		message += ". Use search_standards or discover_standards to find valid URIs"
+		return nil, GetStandardOutput{}, errors.New(message)
 	}
 
 	return nil, GetStandardOutput{
