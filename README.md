@@ -22,6 +22,24 @@ python3 .agents/skills/test-resource-document/scripts/test_resource.py
 
 The binary is `./bin/mcp`. Run it from the repository root, or set `MCP_ASSET_ROOT`.
 
+## Tools
+
+The server exposes tools for discovering served documents and, for clients
+that cannot call `resources/read`, retrieving a full document by its exact
+URI:
+
+| Tool | Purpose |
+|------|---------|
+| `discover_standards` | List `standards://` document metadata |
+| `discover_workflows` | List `workflows://` document metadata |
+| `search_standards` | Search standard metadata and document bodies |
+| `search_workflows` | Search workflow metadata and document bodies |
+| `get_standard` | Return the full Markdown document for one `standards://` URI |
+
+Use `search_standards` or `discover_standards` to find a valid URI before
+calling `get_standard`. The returned document includes its YAML frontmatter
+and body.
+
 ## Connect a client
 
 ```json
