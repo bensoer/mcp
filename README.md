@@ -172,6 +172,10 @@ packaged chart `.tgz` is also attached to the GitHub Release.
 | `get_standard` | Return the full Markdown document, including frontmatter, for one `standards://` URI. Use `search_standards` or `discover_standards` to find valid URIs first. |
 | `get_workflow` | Return the full Markdown document, including frontmatter, for one `workflows://` URI. Use `search_workflows` or `discover_workflows` to find valid URIs first. |
 
+When a well-formed `get_standard` or `get_workflow` URI does not exist, the
+error may include "Did you mean" suggestions for close URIs from the same
+scheme.
+
 ## Layout
 
 ```

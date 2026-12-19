@@ -51,7 +51,13 @@ func getWorkflow(
 		return nil, GetWorkflowOutput{}, fmt.Errorf("failed to get workflow %q: %w", uri, err)
 	}
 	if !found {
-		return nil, GetWorkflowOutput{}, fmt.Errorf("workflow URI %q was not found. Use search_workflows or discover_workflows to find valid URIs", uri)
+		return nil, GetWorkflowOutput{}, unknownURIError(
+			finder,
+			uri,
+			"workflows://",
+			"search_workflows",
+			"discover_workflows",
+		)
 	}
 
 	return nil, GetWorkflowOutput{

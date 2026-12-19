@@ -50,11 +50,13 @@ func TestGetStandardValidationErrors(t *testing.T) {
 			name:      "blank URI",
 			uri:       "   ",
 			wantParts: []string{"uri is required", "standards://", "search_standards", "discover_standards"},
+			notWanted: []string{"Did you mean"},
 		},
 		{
 			name:      "workflow scheme",
 			uri:       "workflows://test/full",
 			wantParts: []string{"workflows://test/full", "standards://", "search_standards", "discover_standards", "get_workflow", "search_workflows"},
+			notWanted: []string{"Did you mean"},
 		},
 		{
 			name:      "unknown standards URI",
@@ -83,6 +85,49 @@ func TestGetStandardValidationErrors(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestGetStandardUnknownURIIncludesSimilarURI(t *testing.T) {
+	mock := &mockAssetsFinder{
+		paths: []string{"standard.md", "workflow.md"},
+		contents: map[string]string{
+			"standard.md": validAssetYAML("standards://git/commit-messages", "Commit Messages Standard"),
+			"workflow.md": validAssetYAML("workflows://git/commit-messages", "Commit Messages Workflow"),
+		},
+	}
+	inputURI := "standards://git/commit-mesages"
+
+	_, _, err := getStandard(t.Context(), nil, GetStandardInput{URI: inputURI}, mock)
+	if err == nil {
+		t.Fatal("getStandard() expected error for unknown uri")
+	}
+	if !strings.Contains(err.Error(), "Did you mean: standards://git/commit-messages") {
+		t.Errorf("error = %q, want a standards-scoped suggestion", err)
+	}
+	if strings.Contains(err.Error(), "workflows://git/commit-messages") {
+		t.Errorf("error = %q, want no workflows:// suggestion", err)
+	}
+}
+
+func TestGetStandardUnknownURIWithoutCloseMatch(t *testing.T) {
+	mock := &mockAssetsFinder{
+		paths: []string{"messages.md", "staging.md"},
+		contents: map[string]string{
+			"messages.md": validAssetYAML("standards://git/commit-messages", "Commit Messages Standard"),
+			"staging.md":  validAssetYAML("standards://git/commit-staging", "Commit Staging Standard"),
+		},
+	}
+
+	_, _, err := getStandard(t.Context(), nil, GetStandardInput{URI: "standards://git/pull-requests"}, mock)
+	if err == nil {
+		t.Fatal("getStandard() expected error for unknown uri")
+	}
+	if strings.Contains(err.Error(), "Did you mean") {
+		t.Errorf("error = %q, want no suggestion for an unrelated topic", err)
+	}
+	if !strings.Contains(err.Error(), "search_standards") {
+		t.Errorf("error = %q, want search_standards guidance", err)
 	}
 }
 

@@ -208,6 +208,151 @@ func assertEmptySearchOutput(t *testing.T, query string, resources []ResourceMet
 	}
 }
 
+func TestFindSimilarURIs_AnchorTable(t *testing.T) {
+	mock := &mockAssetsFinder{
+		paths: []string{"messages.md", "staging.md"},
+		contents: map[string]string{
+			"messages.md": validAssetYAML("standards://git/commit-messages", "Git Commit Messages"),
+			"staging.md":  validAssetYAML("standards://git/commit-staging", "Git Commit Staging"),
+		},
+	}
+
+	tests := []struct {
+		name string
+		uri  string
+		want []string
+	}{
+		{
+			name: "typo",
+			uri:  "standards://git/commit-mesages",
+			want: []string{"standards://git/commit-messages", "standards://git/commit-staging"},
+		},
+		{
+			name: "shortened",
+			uri:  "standards://git/comit",
+			want: []string{"standards://git/commit-staging", "standards://git/commit-messages"},
+		},
+		{
+			name: "two edit shortened",
+			uri:  "standards://git/comt",
+			want: []string{"standards://git/commit-staging"},
+		},
+		{
+			name: "invented topic",
+			uri:  "standards://git/pull-requests",
+			want: nil,
+		},
+		{
+			name: "wrong category",
+			uri:  "standards://llamas",
+			want: nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := FindSimilarURIs(mock, tt.uri, "standards://", 3)
+			if err != nil {
+				t.Fatalf("FindSimilarURIs() error: %v", err)
+			}
+
+			gotURIs := make([]string, 0, len(got))
+			for _, resource := range got {
+				gotURIs = append(gotURIs, resource.URI)
+			}
+			if len(gotURIs) != len(tt.want) {
+				t.Fatalf("FindSimilarURIs() URIs = %v, want %v", gotURIs, tt.want)
+			}
+			for i := range tt.want {
+				if gotURIs[i] != tt.want[i] {
+					t.Errorf("FindSimilarURIs() URI %d = %q, want %q", i, gotURIs[i], tt.want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestFindSimilarURIs_RealAssets(t *testing.T) {
+	finder := utils.NewAssetsFinder("../../assets")
+
+	got, err := FindSimilarURIs(finder, "standards://git/commit-mesages", "standards://", 3)
+	if err != nil {
+		t.Fatalf("FindSimilarURIs() error: %v", err)
+	}
+
+	gotURIs := make([]string, 0, len(got))
+	for _, resource := range got {
+		gotURIs = append(gotURIs, resource.URI)
+	}
+	for _, want := range []string{"standards://git/commit-messages"} {
+		found := false
+		for _, gotURI := range gotURIs {
+			if gotURI == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("FindSimilarURIs() URIs = %v, want to include %q", gotURIs, want)
+		}
+	}
+}
+
+func TestFindSimilarURIs_SchemeScoped(t *testing.T) {
+	mock := &mockAssetsFinder{
+		paths: []string{"workflow.md"},
+		contents: map[string]string{
+			"workflow.md": validAssetYAML("workflows://git/commit-messages", "Git Commit Messages Workflow"),
+		},
+	}
+
+	got, err := FindSimilarURIs(mock, "workflows://git/commit-mesages", "workflows://", 3)
+	if err != nil {
+		t.Fatalf("FindSimilarURIs() error: %v", err)
+	}
+	if len(got) != 1 || got[0].URI != "workflows://git/commit-messages" {
+		t.Fatalf("FindSimilarURIs() = %v, want only the workflows:// candidate", got)
+	}
+
+	got, err = FindSimilarURIs(mock, "standards://git/commit-mesages", "standards://", 3)
+	if err != nil {
+		t.Fatalf("FindSimilarURIs() error: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("FindSimilarURIs() = %v, want no standards:// candidates", got)
+	}
+}
+
+func TestFindSimilarURIs_DeterministicTieOrder(t *testing.T) {
+	mock := &mockAssetsFinder{
+		paths: []string{"bravo.md", "alpha.md", "charlie.md"},
+		contents: map[string]string{
+			"alpha.md":   validAssetYAML("standards://git/aaaa", "Alpha"),
+			"bravo.md":   validAssetYAML("standards://git/bbbb", "Bravo"),
+			"charlie.md": validAssetYAML("standards://git/cccc", "Charlie"),
+		},
+	}
+
+	got, err := FindSimilarURIs(mock, "standards://git/zzzz", "standards://", 3)
+	if err != nil {
+		t.Fatalf("FindSimilarURIs() error: %v", err)
+	}
+
+	want := []string{
+		"standards://git/aaaa",
+		"standards://git/bbbb",
+		"standards://git/cccc",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("FindSimilarURIs() returned %d resources, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].URI != want[i] {
+			t.Errorf("FindSimilarURIs() URI %d = %q, want %q", i, got[i].URI, want[i])
+		}
+	}
+}
+
 func TestGetWorkflow_BlankURI(t *testing.T) {
 	finder := &mockAssetsFinder{}
 
@@ -220,6 +365,9 @@ func TestGetWorkflow_BlankURI(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "search_workflows") || !strings.Contains(err.Error(), "discover_workflows") {
 		t.Errorf("error = %q, want discovery tool recommendations", err)
+	}
+	if strings.Contains(err.Error(), "Did you mean") {
+		t.Errorf("error = %q, want no suggestions for a blank uri", err)
 	}
 }
 
@@ -245,6 +393,9 @@ func TestGetWorkflow_WrongScheme(t *testing.T) {
 	if !strings.Contains(err.Error(), "get_standard") || !strings.Contains(err.Error(), "search_standards") {
 		t.Errorf("error = %q, want standards tool recommendations", err)
 	}
+	if strings.Contains(err.Error(), "Did you mean") {
+		t.Errorf("error = %q, want no suggestions for a wrong-scheme uri", err)
+	}
 }
 
 func TestGetWorkflow_UnknownURI(t *testing.T) {
@@ -265,6 +416,28 @@ func TestGetWorkflow_UnknownURI(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "search_workflows") || !strings.Contains(err.Error(), "discover_workflows") {
 		t.Errorf("error = %q, want discovery tool recommendations", err)
+	}
+}
+
+func TestGetWorkflow_UnknownURIIncludesSimilarURI(t *testing.T) {
+	finder := &mockAssetsFinder{
+		paths: []string{"workflow.md", "standard.md"},
+		contents: map[string]string{
+			"workflow.md": validAssetYAML("workflows://git/commit-messages", "Commit Messages Workflow"),
+			"standard.md": validAssetYAML("standards://git/commit-messages", "Commit Messages Standard"),
+		},
+	}
+	inputURI := "workflows://git/commit-mesages"
+
+	_, _, err := getWorkflow(t.Context(), nil, GetWorkflowInput{URI: inputURI}, finder)
+	if err == nil {
+		t.Fatal("getWorkflow() expected error for unknown uri")
+	}
+	if !strings.Contains(err.Error(), "Did you mean: workflows://git/commit-messages") {
+		t.Errorf("error = %q, want a workflow-scoped suggestion", err)
+	}
+	if strings.Contains(err.Error(), "standards://git/commit-messages") {
+		t.Errorf("error = %q, want no standards:// suggestion", err)
 	}
 }
 

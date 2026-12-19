@@ -179,6 +179,79 @@ func TestMCPHTTPService(t *testing.T) {
 		}
 	})
 
+	t.Run("get tool error suggestions", func(t *testing.T) {
+		if apiKeyEnabled {
+			t.Skip("suggestion error contract is covered by the auth-disabled deployment")
+		}
+
+		tests := []struct {
+			name      string
+			tool      string
+			uri       string
+			wantParts []string
+			notWanted []string
+		}{
+			{
+				name:      "unknown standard URI suggests a standard",
+				tool:      "get_standard",
+				uri:       "standards://git/commit-mesages",
+				wantParts: []string{"unknown standards:// URI", "Did you mean:", commitMessagesURI},
+				notWanted: []string{"workflows://"},
+			},
+			{
+				name:      "unknown workflow URI suggests a workflow",
+				tool:      "get_workflow",
+				uri:       "workflows://create-pull-reqeust",
+				wantParts: []string{"unknown workflows:// URI", "Did you mean:", workflowURI},
+				notWanted: []string{"standards://"},
+			},
+			{
+				name:      "blank standard URI has no suggestion",
+				tool:      "get_standard",
+				uri:       "",
+				wantParts: []string{"uri is required"},
+				notWanted: []string{"Did you mean:", "unknown standards:// URI"},
+			},
+			{
+				name:      "blank workflow URI has no suggestion",
+				tool:      "get_workflow",
+				uri:       "",
+				wantParts: []string{"uri is required"},
+				notWanted: []string{"Did you mean:", "unknown workflows:// URI"},
+			},
+			{
+				name:      "wrong standard scheme has no suggestion",
+				tool:      "get_standard",
+				uri:       workflowURI,
+				wantParts: []string{"wrong scheme", "get_workflow"},
+				notWanted: []string{"Did you mean:", "unknown standards:// URI"},
+			},
+			{
+				name:      "wrong workflow scheme has no suggestion",
+				tool:      "get_workflow",
+				uri:       commitMessagesURI,
+				wantParts: []string{"wrong scheme", "get_standard"},
+				notWanted: []string{"Did you mean:", "unknown workflows:// URI"},
+			},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				message := callToolErrorText(t, ctx, session, tt.tool, map[string]any{"uri": tt.uri})
+				for _, part := range tt.wantParts {
+					if !strings.Contains(message, part) {
+						t.Errorf("error = %q, want it to contain %q", message, part)
+					}
+				}
+				for _, part := range tt.notWanted {
+					if strings.Contains(message, part) {
+						t.Errorf("error = %q, want it not to contain %q", message, part)
+					}
+				}
+			})
+		}
+	})
+
 	t.Run("discover standards", func(t *testing.T) {
 		var output resourceListOutput
 		callTool(t, ctx, session, "discover_standards", map[string]any{}, &output)
@@ -428,6 +501,33 @@ func assertRetryAfter(t *testing.T, value string) {
 	if err != nil || seconds < 1 {
 		t.Fatalf("Retry-After = %q, want a positive whole number of seconds", value)
 	}
+}
+
+func callToolErrorText(t *testing.T, ctx context.Context, session *mcp.ClientSession, name string, args map[string]any) string {
+	t.Helper()
+
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      name,
+		Arguments: args,
+	})
+	if err != nil {
+		t.Fatalf("CallTool(%q): %v", name, err)
+	}
+	if result == nil {
+		t.Fatalf("CallTool(%q) returned nil result", name)
+	}
+	if !result.IsError {
+		t.Fatalf("CallTool(%q) returned a successful result, want an error", name)
+	}
+	if len(result.Content) == 0 {
+		t.Fatalf("CallTool(%q) returned no error content", name)
+	}
+
+	textContent, ok := result.Content[0].(*mcp.TextContent)
+	if !ok {
+		t.Fatalf("CallTool(%q) error content has type %T, want *mcp.TextContent", name, result.Content[0])
+	}
+	return textContent.Text
 }
 
 func callTool[O any](t *testing.T, ctx context.Context, session *mcp.ClientSession, name string, args map[string]any, output *O) {

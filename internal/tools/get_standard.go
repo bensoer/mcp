@@ -58,9 +58,12 @@ func getStandard(
 		return nil, GetStandardOutput{}, fmt.Errorf("failed to get standard %q: %w", uri, err)
 	}
 	if !found {
-		return nil, GetStandardOutput{}, fmt.Errorf(
-			"unknown standards:// URI %q. Use search_standards or discover_standards to find the correct URI",
-			in.URI,
+		return nil, GetStandardOutput{}, unknownURIError(
+			finder,
+			uri,
+			"standards://",
+			"search_standards",
+			"discover_standards",
 		)
 	}
 
