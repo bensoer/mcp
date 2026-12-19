@@ -3,7 +3,9 @@ module mcp
 go 1.27.3
 
 require (
+	github.com/MicahParks/keyfunc/v3 v3.9.2
 	github.com/adrg/frontmatter v0.2.0
+	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/golang-nlp/stopwords v1.0.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	go.etcd.io/bbolt v1.5.0
@@ -31,6 +33,7 @@ require (
 	github.com/ClickHouse/clickhouse-go-linter v1.2.1 // indirect
 	github.com/Djarvur/go-err113 v0.1.1 // indirect
 	github.com/Masterminds/semver/v3 v3.5.0 // indirect
+	github.com/MicahParks/jwkset v0.11.4 // indirect
 	github.com/MirrexOne/unqueryvet v1.5.4 // indirect
 	github.com/OpenPeeDeeP/depguard/v2 v2.2.1 // indirect
 	github.com/alecthomas/chroma/v2 v2.27.0 // indirect

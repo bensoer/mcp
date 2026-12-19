@@ -25,13 +25,30 @@ const (
 type Handler struct {
 	next          http.Handler
 	store         *Store
+	oauth         *OAuthValidator
 	identityLimit *Limiter
 	remoteLimit   *Limiter
 	logger        *zap.SugaredLogger
 }
 
-// NewHandler creates an authentication and rate-limiting HTTP handler.
+// NewHandler creates an API key authentication and rate-limiting HTTP handler.
 func NewHandler(next http.Handler, store *Store, rateLimit int, logger *zap.SugaredLogger) *Handler {
+	return newHandler(next, store, nil, rateLimit, logger)
+}
+
+// NewOAuthHandler creates an OAuth resource-server authentication and
+// rate-limiting HTTP handler.
+func NewOAuthHandler(next http.Handler, oauth *OAuthValidator, rateLimit int, logger *zap.SugaredLogger) *Handler {
+	return newHandler(next, nil, oauth, rateLimit, logger)
+}
+
+// NewCombinedHandler creates an HTTP handler that accepts either an API key or
+// an OAuth bearer token.
+func NewCombinedHandler(next http.Handler, store *Store, oauth *OAuthValidator, rateLimit int, logger *zap.SugaredLogger) *Handler {
+	return newHandler(next, store, oauth, rateLimit, logger)
+}
+
+func newHandler(next http.Handler, store *Store, oauth *OAuthValidator, rateLimit int, logger *zap.SugaredLogger) *Handler {
 	identityRPS := defaultIdentityRPS
 	remoteRPS := defaultRemoteRPS
 	if rateLimit > 0 {
@@ -42,6 +59,7 @@ func NewHandler(next http.Handler, store *Store, rateLimit int, logger *zap.Suga
 	return &Handler{
 		next:          next,
 		store:         store,
+		oauth:         oauth,
 		identityLimit: NewLimiter(identityRPS),
 		remoteLimit:   NewLimiter(remoteRPS),
 		logger:        logger,
@@ -53,6 +71,10 @@ func NewHandler(next http.Handler, store *Store, rateLimit int, logger *zap.Suga
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/register":
+		if h.store == nil {
+			h.next.ServeHTTP(w, r)
+			return
+		}
 		h.serveRegister(w, r)
 	case "/mcp":
 		h.serveMCP(w, r)
@@ -110,27 +132,50 @@ func (h *Handler) serveRegister(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) serveMCP(w http.ResponseWriter, r *http.Request) {
-	apiKey, ok := bearerToken(r.Header.Get("Authorization"))
+	authorization := r.Header.Get("Authorization")
+	credential, ok := bearerToken(authorization)
 	if !ok {
 		h.serveUnauthorized(w, r)
 		return
 	}
 
-	email, ok, err := h.store.Authenticate(apiKey)
-	if err != nil {
-		h.logger.Errorf("authenticate MCP request: %v", err)
-		w.WriteHeader(http.StatusInternalServerError)
-		return
+	if h.store != nil {
+		email, ok, err := h.store.Authenticate(credential)
+		if err != nil {
+			h.logger.Errorf("authenticate MCP request: %v", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if ok {
+			if !h.allowIdentity(w, "api-key:"+email) {
+				return
+			}
+			h.next.ServeHTTP(w, r)
+			return
+		}
 	}
-	if !ok {
-		h.serveUnauthorized(w, r)
+
+	if h.oauth != nil {
+		subject, err := h.oauth.Validate(r.Context(), authorization)
+		if err != nil {
+			var oauthError *OAuthError
+			if errors.As(err, &oauthError) && oauthError.Reason == OAuthErrorNotStarted {
+				h.logger.Errorf("validate OAuth MCP request: %v", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			h.logger.Infof("OAuth MCP request rejected: %v", err)
+			h.serveUnauthorized(w, r)
+			return
+		}
+		if !h.allowIdentity(w, "oauth:"+subject) {
+			return
+		}
+		h.next.ServeHTTP(w, r)
 		return
 	}
 
-	if !h.allowIdentity(w, email) {
-		return
-	}
-	h.next.ServeHTTP(w, r)
+	h.serveUnauthorized(w, r)
 }
 
 func (h *Handler) serveUnauthorized(w http.ResponseWriter, r *http.Request) {
@@ -138,6 +183,9 @@ func (h *Handler) serveUnauthorized(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.logger.Infof("MCP request rejected from %s", r.RemoteAddr)
+	if h.oauth != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprintf("Bearer error=%q, resource_metadata=%q", "invalid_token", h.oauth.MetadataURL()))
+	}
 	w.WriteHeader(http.StatusUnauthorized)
 }
 
@@ -151,12 +199,12 @@ func (h *Handler) allowRemote(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-func (h *Handler) allowIdentity(w http.ResponseWriter, email string) bool {
-	allowed, delay := h.identityLimit.Allow(email)
+func (h *Handler) allowIdentity(w http.ResponseWriter, identity string) bool {
+	allowed, delay := h.identityLimit.Allow(identity)
 	if allowed {
 		return true
 	}
-	h.logger.Infof("MCP request rate limited for email %s", email)
+	h.logger.Infof("MCP request rate limited for identity %s", identity)
 	h.writeRateLimited(w, delay)
 	return false
 }

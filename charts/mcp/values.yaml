@@ -14,6 +14,11 @@ auth:
   storage:
     size: 1Gi
     storageClass: ""
+  oauth:
+    enabled: false
+    issuer: ""
+    audience: ""
+    jwksUrl: ""
 fullnameOverride: ""
 
 serviceAccount:
