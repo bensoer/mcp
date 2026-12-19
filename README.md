@@ -169,6 +169,7 @@ packaged chart `.tgz` is also attached to the GitHub Release.
 | `discover_workflows` | List `workflows://` resource metadata. |
 | `search_standards` | Search standards metadata and document bodies. |
 | `search_workflows` | Search workflow metadata and document bodies. |
+| `get_standard` | Return the full Markdown document, including frontmatter, for one `standards://` URI. Use `search_standards` or `discover_standards` to find valid URIs first. |
 | `get_workflow` | Return the full Markdown document, including frontmatter, for one `workflows://` URI. Use `search_workflows` or `discover_workflows` to find valid URIs first. |
 
 ## Layout
