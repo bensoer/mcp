@@ -41,6 +41,21 @@ Streamable HTTP negotiates the newest supported MCP spec, `2026-07-28`; older cl
 
 Authentication is opt-in for HTTP. With `-auth <bolt-path>`, `/mcp` requires `Authorization: Bearer <api-key>` and `/register` creates a key for an email address. Without `-auth`, HTTP remains open and unauthenticated. Stdio always runs without authentication or rate limits.
 
+The HTTP server can instead act as an OAuth 2.1 resource server. Set all three OAuth flags together:
+
+```bash
+./bin/mcp -http 127.0.0.1:8080 \
+  -oauth-issuer https://issuer.example.com \
+  -oauth-jwks-url https://issuer.example.com/.well-known/jwks.json \
+  -oauth-audience https://mcp.example.com/mcp
+```
+
+The server fetches and refreshes the configured JWKS, then validates each bearer token's signature, issuer, audience, expiration, not-before time, and subject. The audience must be the MCP resource identifier. OAuth-authenticated requests are rate limited by token subject. Stdio does not accept the OAuth flags.
+
+While OAuth is enabled, `GET /.well-known/oauth-protected-resource` is public and returns the RFC 9728 protected-resource metadata. Unauthorized `/mcp` requests return `401 Unauthorized` with a `WWW-Authenticate` challenge that points clients to that metadata document.
+
+API-key and OAuth authentication are independent and can be enabled together. In that mode, `/mcp` accepts a request when either the API key or the OAuth bearer token validates; `/register` remains available for API keys. OAuth-only deployments remain stateless and do not need the Bolt PVC or single-replica constraint.
+
 ```bash
 make run-http            # builds, then serves on http://127.0.0.1:8080/mcp
 ./bin/mcp -http 127.0.0.1:8080 -auth ./keys.db
@@ -59,7 +74,7 @@ curl -H 'Authorization: Bearer <64-character hex key>' \
   http://127.0.0.1:8080/mcp
 ```
 
-HTTP rate limits are in-memory. Authenticated MCP traffic defaults to 10 requests per second per registered email; registration and unauthenticated MCP traffic default to 1 request per second per remote address. Use `-rate-limit <n>` to override both rates.
+HTTP rate limits are in-memory. Authenticated MCP traffic defaults to 10 requests per second per registered email or OAuth token subject; registration and unauthenticated MCP traffic default to 1 request per second per remote address. Use `-rate-limit <n>` to override both rates.
 
 Connect a client to `http://127.0.0.1:8080/mcp`:
 
@@ -94,6 +109,11 @@ Chart authentication is off by default. Setting `auth.enabled=true` adds a
 `ReadWriteOnce` claim for the Bolt database, passes `-auth /data/keys.db` to
 the container, and forces one replica with the HPA disabled because Bolt's
 file lock allows only one process.
+
+OAuth resource-server authentication is configured independently under
+`auth.oauth`. Enable it with `auth.oauth.enabled=true` and provide `issuer`,
+`audience`, and `jwksUrl`. OAuth-only deployments remain stateless: they do
+not create a Bolt claim and can keep the HPA enabled.
 
 ```bash
 make helm-lint  # lint and render the chart without a cluster
