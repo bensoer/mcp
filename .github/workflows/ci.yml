@@ -6,12 +6,23 @@ name: CI
 # harness, and a Docker build+smoke test. Jobs run in parallel. The Go gate
 # uses the supported native toolchain (1.27.5). Docker buildx layer caching
 # keeps the image job fast on repeat runs.
+#
+# On pushes to main, once every gate above has passed, the publish jobs push
+# the container image to ghcr.io/bensoer/mcp tagged sha-<short commit> and
+# the Helm chart to the same registry as an OCI artifact with version
+# 0.0.0-<short commit>. Commit-hash publishing never moves the `latest` tag;
+# `latest` follows only published version releases (see release.yml).
 
 on:
   pull_request:
     branches: [main, master]
   push:
     branches: [main, master]
+
+# Least privilege by default; the publish jobs escalate packages:write
+# per-job and never run on pull requests.
+permissions:
+  contents: read
 
 jobs:
   checks:
@@ -129,3 +140,117 @@ jobs:
         run: python3 .agents/skills/test-resource-document/scripts/test_resource.py
       - name: Read a known resource
         run: python3 .agents/skills/test-resource-document/scripts/test_resource.py --read standards://git/commit-messages
+
+  # Publish jobs run only on pushes to main, and only after every validation
+  # job above has passed. They tag artifacts with the commit hash; `latest`
+  # stays reserved for version releases (release.yml).
+  publish-image:
+    name: Publish image (main)
+    runs-on: ubuntu-latest
+    needs: [checks, precommit, docker, helm, e2e, harness]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      short-sha: ${{ steps.sha.outputs.short }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Authenticate Docker to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Computed once so the image tag and the chart's image tag reference
+      # (publish-chart) are guaranteed to be the same string.
+      - name: Compute short SHA
+        id: sha
+        shell: bash
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Extract Docker metadata (tags)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/bensoer/mcp
+          tags: |
+            type=raw,value=sha-${{ steps.sha.outputs.short }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Published tags
+        run: |
+          echo "Tags:"
+          echo "${{ steps.meta.outputs.tags }}"
+          echo "Digest: ${{ steps.build.outputs.digest }}"
+
+  publish-chart:
+    name: Publish Helm chart (main)
+    runs-on: ubuntu-latest
+    needs: publish-image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/bensoer/mcp
+      CHART_REGISTRY: ghcr.io/bensoer/mcp
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Package chart
+        env:
+          IMAGE_TAG: sha-${{ needs.publish-image.outputs.short-sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="0.0.0-${GITHUB_SHA::7}"
+          chart_dir=$(mktemp -d)
+          trap 'rm -rf "$chart_dir"' EXIT
+          cp -R charts/mcp "$chart_dir/mcp"
+          awk -v repository="$IMAGE" -v tag="$IMAGE_TAG" '
+            /^image:$/ { in_image=1; in_tests=0; print; next }
+            /^tests:$/ { in_image=0; in_tests=1; print; next }
+            in_image && /^[a-zA-Z]/ { in_image=0 }
+            in_image && /^  repository:/ { $0="  repository: " repository }
+            in_image && /^  tag:/ { $0="  tag: " tag }
+            { print }
+          ' "$chart_dir/mcp/values.yaml" > "$chart_dir/values.yaml"
+          mv "$chart_dir/values.yaml" "$chart_dir/mcp/values.yaml"
+          # Package outside chart_dir. The EXIT trap deletes chart_dir at the
+          # end of this step, before the push step can read CHART_ASSET.
+          helm package "$chart_dir/mcp" --version "$version" --app-version "$IMAGE_TAG" --destination "$RUNNER_TEMP"
+          asset="$RUNNER_TEMP/helm-mcp-${version}.tgz"
+          test -f "$asset"
+          echo "CHART_ASSET=$asset" >> "$GITHUB_ENV"
+
+      - name: Push chart to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${CHART_ASSET:-}" || ! -f "$CHART_ASSET" ]]; then
+            echo "chart asset is missing: ${CHART_ASSET:-<unset>}" >&2
+            exit 1
+          fi
+          echo "$GH_TOKEN" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+          helm push "$CHART_ASSET" "oci://${CHART_REGISTRY}"
