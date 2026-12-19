@@ -41,6 +41,38 @@ func ListAllMetadata(finder utils.AssetsFinder) ([]ResourceMetadata, error) {
 	return resources, nil
 }
 
+// GetContentsByURI returns the unmodified contents of the asset whose
+// frontmatter URI exactly matches uri and starts with schemePrefix. It reports
+// whether a matching resource was found.
+func GetContentsByURI(finder utils.AssetsFinder, uri string, schemePrefix string) ([]byte, bool, error) {
+	assetPaths, err := finder.GetAllAssetPaths()
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to list asset paths: %w", err)
+	}
+
+	uri = strings.TrimSpace(uri)
+	for _, assetPath := range assetPaths {
+		contents, err := finder.GetAssetContents(assetPath)
+		if err != nil {
+			return nil, false, fmt.Errorf("failed to read asset %s: %w", assetPath, err)
+		}
+
+		var meta models.FrontMatter
+		if _, err = frontmatter.Parse(strings.NewReader(string(contents)), &meta); err != nil {
+			return nil, false, fmt.Errorf("failed to parse frontmatter for asset %s: %w", assetPath, err)
+		}
+
+		if !strings.HasPrefix(meta.URI, schemePrefix) {
+			continue
+		}
+		if strings.TrimSpace(meta.URI) == uri {
+			return contents, true, nil
+		}
+	}
+
+	return nil, false, nil
+}
+
 // filterByPrefix filters resources to only those whose URI starts with the given prefix.
 func filterByPrefix(resources []ResourceMetadata, prefix string) []ResourceMetadata {
 	var filtered []ResourceMetadata
