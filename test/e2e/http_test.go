@@ -48,9 +48,9 @@ func TestMCPHTTPService(t *testing.T) {
 		}
 	})
 
-	authEnabled := os.Getenv("MCP_E2E_AUTH_ENABLED") == "true"
+	apiKeyEnabled := os.Getenv("MCP_E2E_APIKEY_ENABLED") == "true"
 	apiKey := ""
-	if authEnabled {
+	if apiKeyEnabled {
 		t.Run("mcp requires bearer authentication", func(t *testing.T) {
 			status, body := post(t, ctx, baseURL+"/mcp", "{}", "application/json", "")
 			if status != http.StatusUnauthorized {
@@ -249,7 +249,7 @@ func TestMCPHTTPService(t *testing.T) {
 		}
 	})
 
-	if authEnabled {
+	if apiKeyEnabled {
 		t.Run("authenticated identity rate limit", func(t *testing.T) {
 			for attempt := 0; attempt < 50; attempt++ {
 				status, body, retryAfter := postWithHeaders(t, ctx, baseURL+"/mcp", "{}", "application/json", apiKey)
