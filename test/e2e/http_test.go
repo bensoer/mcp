@@ -150,6 +150,7 @@ func TestMCPHTTPService(t *testing.T) {
 			"discover_standards",
 			"discover_workflows",
 			"get_standard",
+			"get_workflow",
 			"search_standards",
 			"search_workflows",
 		}
@@ -211,7 +212,7 @@ func TestMCPHTTPService(t *testing.T) {
 		if !strings.Contains(output.Contents, "uri: "+commitMessagesURI) {
 			t.Error("contents do not contain the frontmatter URI")
 		}
-		if !strings.Contains(output.Contents, "# Git Commit Message Standards") {
+		if !strings.Contains(output.Contents, "# Commit Message Standards") {
 			t.Error("contents do not contain the document body")
 		}
 
