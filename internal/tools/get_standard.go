@@ -53,11 +53,11 @@ func getStandard(
 		return nil, GetStandardOutput{}, errors.New(message)
 	}
 
-	contents, err := GetContentsByURI(finder, uri, "standards://")
+	contents, found, err := GetContentsByURI(finder, uri, "standards://")
 	if err != nil {
-		return nil, GetStandardOutput{}, err
+		return nil, GetStandardOutput{}, fmt.Errorf("failed to get standard %q: %w", uri, err)
 	}
-	if contents == nil {
+	if !found {
 		return nil, GetStandardOutput{}, fmt.Errorf(
 			"unknown standards:// URI %q. Use search_standards or discover_standards to find the correct URI.",
 			in.URI,

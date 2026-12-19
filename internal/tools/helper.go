@@ -43,24 +43,24 @@ func ListAllMetadata(finder utils.AssetsFinder) ([]ResourceMetadata, error) {
 
 // GetContentsByURI walks all assets and returns the unmodified contents of
 // the resource whose frontmatter URI exactly matches uri. Only resources in
-// the requested scheme are considered. A nil result with a nil error means no
-// matching resource exists.
-func GetContentsByURI(finder utils.AssetsFinder, uri string, schemePrefix string) ([]byte, error) {
+// the requested scheme are considered. The boolean reports whether a matching
+// resource was found.
+func GetContentsByURI(finder utils.AssetsFinder, uri string, schemePrefix string) ([]byte, bool, error) {
 	assetPaths, err := finder.GetAllAssetPaths()
 	if err != nil {
-		return nil, fmt.Errorf("failed to list asset paths: %w", err)
+		return nil, false, fmt.Errorf("failed to list asset paths: %w", err)
 	}
 
 	uri = strings.TrimSpace(uri)
 	for _, assetPath := range assetPaths {
 		contents, err := finder.GetAssetContents(assetPath)
 		if err != nil {
-			return nil, fmt.Errorf("failed to read asset %s: %w", assetPath, err)
+			return nil, false, fmt.Errorf("failed to read asset %s: %w", assetPath, err)
 		}
 
 		var meta models.FrontMatter
 		if _, err = frontmatter.Parse(strings.NewReader(string(contents)), &meta); err != nil {
-			return nil, fmt.Errorf("failed to parse frontmatter for asset %s: %w", assetPath, err)
+			return nil, false, fmt.Errorf("failed to parse frontmatter for asset %s: %w", assetPath, err)
 		}
 
 		metaURI := strings.TrimSpace(meta.URI)
@@ -68,11 +68,11 @@ func GetContentsByURI(finder utils.AssetsFinder, uri string, schemePrefix string
 			continue
 		}
 		if metaURI == uri {
-			return contents, nil
+			return contents, true, nil
 		}
 	}
 
-	return nil, nil
+	return nil, false, nil
 }
 
 // filterByPrefix filters resources to only those whose URI starts with the given prefix.
