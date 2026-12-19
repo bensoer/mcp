@@ -10,10 +10,13 @@ imagePullSecrets: []
 nameOverride: ""
 
 auth:
+  # Global authentication switch. When false, neither method is enabled.
   enabled: false
-  storage:
-    size: 1Gi
-    storageClass: ""
+  apikey:
+    enabled: false
+    storage:
+      size: 1Gi
+      storageClass: ""
   oauth:
     enabled: false
     issuer: ""

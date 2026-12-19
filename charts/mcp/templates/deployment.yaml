@@ -1,9 +1,12 @@
 {{- if .Values.auth.enabled }}
-{{- if or .Values.autoscaling.enabled (ne (int .Values.replicaCount) 1) }}
-{{- fail "Bolt allows one process only: auth.enabled requires replicaCount=1 and autoscaling.enabled=false" }}
+{{- if not (or .Values.auth.apikey.enabled .Values.auth.oauth.enabled) }}
+{{- fail "auth.enabled requires at least one authentication method: auth.apikey.enabled or auth.oauth.enabled" }}
+{{- end }}
+{{- if and .Values.auth.apikey.enabled (or .Values.autoscaling.enabled (ne (int .Values.replicaCount) 1)) }}
+{{- fail "Bolt allows one process only: auth.apikey.enabled requires replicaCount=1 and autoscaling.enabled=false" }}
 {{- end }}
 {{- end }}
-{{- if .Values.auth.oauth.enabled }}
+{{- if and .Values.auth.enabled .Values.auth.oauth.enabled }}
 {{- if not .Values.auth.oauth.issuer }}
 {{- fail "auth.oauth.issuer is required when OAuth authentication is enabled" }}
 {{- end }}
@@ -21,7 +24,7 @@ metadata:
   labels:
     {{- include "mcp.labels" . | nindent 4 }}
 spec:
-  {{- if .Values.auth.enabled }}
+  {{- if and .Values.auth.enabled .Values.auth.apikey.enabled }}
   replicas: 1
   # RollingUpdate would start the new pod while the old one still holds the Bolt
   # lock on the RWO volume. The new process never listens, so probes fail.
@@ -52,12 +55,12 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "mcp.serviceAccountName" . }}
-      {{- if or .Values.auth.enabled .Values.podSecurityContext }}
+      {{- if or (and .Values.auth.enabled .Values.auth.apikey.enabled) .Values.podSecurityContext }}
       securityContext:
         {{- with .Values.podSecurityContext }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-        {{- if .Values.auth.enabled }}
+        {{- if and .Values.auth.enabled .Values.auth.apikey.enabled }}
         fsGroup: 65532
         {{- end }}
       {{- end }}
@@ -69,15 +72,20 @@ spec:
           {{- end }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          {{- if or .Values.auth.enabled .Values.auth.oauth.enabled }}
+          {{- if or (and .Values.auth.enabled .Values.auth.apikey.enabled) (and .Values.auth.enabled .Values.auth.oauth.enabled) }}
           args:
             - "-http"
             - "0.0.0.0:8080"
             {{- if .Values.auth.enabled }}
             - "-auth"
+            {{- end }}
+            {{- if and .Values.auth.enabled .Values.auth.apikey.enabled }}
+            - "-api-key-auth"
+            - "-api-key-db"
             - "/data/keys.db"
             {{- end }}
-            {{- if .Values.auth.oauth.enabled }}
+            {{- if and .Values.auth.enabled .Values.auth.oauth.enabled }}
+            - "-oauth"
             - "-oauth-issuer"
             - {{ .Values.auth.oauth.issuer | quote }}
             - "-oauth-jwks-url"
@@ -102,9 +110,9 @@ spec:
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- if or .Values.auth.enabled .Values.volumeMounts }}
+          {{- if or (and .Values.auth.enabled .Values.auth.apikey.enabled) .Values.volumeMounts }}
           volumeMounts:
-            {{- if .Values.auth.enabled }}
+            {{- if and .Values.auth.enabled .Values.auth.apikey.enabled }}
             - name: keys
               mountPath: /data
             {{- end }}
@@ -112,9 +120,9 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
           {{- end }}
-      {{- if or .Values.auth.enabled .Values.volumes }}
+      {{- if or (and .Values.auth.enabled .Values.auth.apikey.enabled) .Values.volumes }}
       volumes:
-        {{- if .Values.auth.enabled }}
+        {{- if and .Values.auth.enabled .Values.auth.apikey.enabled }}
         - name: keys
           persistentVolumeClaim:
             claimName: {{ include "mcp.fullname" . }}-keys

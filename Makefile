@@ -112,7 +112,7 @@ e2e: ## Run the minikube Helm and in-cluster e2e suite
 	helm --kube-context "$$PROFILE" upgrade --install helm-mcp-auth charts/mcp --namespace mcp-auth --create-namespace --wait --timeout 5m \
 		--set image.repository=mcp --set image.tag=dev --set image.pullPolicy=Never \
 		--set tests.image.repository=mcp-e2e --set tests.image.tag=dev --set tests.image.pullPolicy=Never \
-		--set auth.enabled=true --set autoscaling.enabled=false --set replicaCount=1 \
+		--set auth.enabled=true --set auth.apikey.enabled=true --set autoscaling.enabled=false --set replicaCount=1 \
 		--set traefik.ingressRoute.enabled=false; \
 	kube rollout status deployment/helm-mcp-auth --namespace mcp-auth --timeout=5m; \
 	helm --kube-context "$$PROFILE" test helm-mcp-auth --namespace mcp-auth --logs --timeout 10m; \

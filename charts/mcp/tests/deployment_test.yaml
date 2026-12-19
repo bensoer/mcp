@@ -83,6 +83,7 @@ tests:
   - it: renders one authenticated replica with persistent storage
     set:
       auth.enabled: true
+      auth.apikey.enabled: true
       autoscaling.enabled: false
       volumes:
         - name: extra
@@ -106,6 +107,8 @@ tests:
             - "-http"
             - "0.0.0.0:8080"
             - "-auth"
+            - "-api-key-auth"
+            - "-api-key-db"
             - "/data/keys.db"
       - equal:
           path: spec.template.spec.containers[0].volumeMounts[0].name
@@ -134,6 +137,8 @@ tests:
 
   - it: renders stateless OAuth authentication without Bolt constraints
     set:
+      auth.enabled: true
+      auth.apikey.enabled: false
       auth.oauth.enabled: true
       auth.oauth.issuer: https://issuer.example.test
       auth.oauth.audience: https://mcp.example.test/mcp
@@ -148,6 +153,8 @@ tests:
           value:
             - "-http"
             - "0.0.0.0:8080"
+            - "-auth"
+            - "-oauth"
             - "-oauth-issuer"
             - "https://issuer.example.test"
             - "-oauth-jwks-url"
@@ -164,6 +171,7 @@ tests:
   - it: renders API key and OAuth authentication together
     set:
       auth.enabled: true
+      auth.apikey.enabled: true
       autoscaling.enabled: false
       auth.oauth.enabled: true
       auth.oauth.issuer: https://issuer.example.test
@@ -176,7 +184,10 @@ tests:
             - "-http"
             - "0.0.0.0:8080"
             - "-auth"
+            - "-api-key-auth"
+            - "-api-key-db"
             - "/data/keys.db"
+            - "-oauth"
             - "-oauth-issuer"
             - "https://issuer.example.test"
             - "-oauth-jwks-url"
@@ -184,25 +195,55 @@ tests:
             - "-oauth-audience"
             - "https://mcp.example.test/mcp"
 
+  - it: disables every method when global authentication is off
+    set:
+      auth.enabled: false
+      auth.apikey.enabled: true
+      auth.oauth.enabled: true
+      auth.oauth.issuer: https://issuer.example.test
+      auth.oauth.audience: https://mcp.example.test/mcp
+      auth.oauth.jwksUrl: https://issuer.example.test/.well-known/jwks.json
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].args
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+      - notExists:
+          path: spec.template.spec.volumes
+      - notExists:
+          path: spec.template.spec.securityContext.fsGroup
+
+  - it: fails when global authentication is enabled without a method
+    set:
+      auth.enabled: true
+      auth.apikey.enabled: false
+      auth.oauth.enabled: false
+    asserts:
+      - failedTemplate:
+          errorMessage: "auth.enabled requires at least one authentication method: auth.apikey.enabled or auth.oauth.enabled"
+
   - it: fails when OAuth authentication is missing its issuer
     set:
+      auth.enabled: true
       auth.oauth.enabled: true
     asserts:
       - failedTemplate:
           errorMessage: "auth.oauth.issuer is required when OAuth authentication is enabled"
 
-  - it: fails when authentication is enabled with autoscaling
+  - it: fails when API key authentication is enabled with autoscaling
     set:
       auth.enabled: true
+      auth.apikey.enabled: true
     asserts:
       - failedTemplate:
-          errorMessage: "Bolt allows one process only: auth.enabled requires replicaCount=1 and autoscaling.enabled=false"
+          errorMessage: "Bolt allows one process only: auth.apikey.enabled requires replicaCount=1 and autoscaling.enabled=false"
 
-  - it: fails when authentication is enabled with multiple replicas
+  - it: fails when API key authentication is enabled with multiple replicas
     set:
       auth.enabled: true
+      auth.apikey.enabled: true
       autoscaling.enabled: false
       replicaCount: 2
     asserts:
       - failedTemplate:
-          errorMessage: "Bolt allows one process only: auth.enabled requires replicaCount=1 and autoscaling.enabled=false"
+          errorMessage: "Bolt allows one process only: auth.apikey.enabled requires replicaCount=1 and autoscaling.enabled=false"

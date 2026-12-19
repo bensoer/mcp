@@ -39,26 +39,30 @@ The binary is `./bin/mcp`. Run it from the repository root, or set `MCP_ASSET_RO
 
 Streamable HTTP negotiates the newest supported MCP spec, `2026-07-28`; older clients still use `initialize` through `2025-11-25`. HTTP is stateless (no session id; `GET /mcp` is 405). TLS is outside the process.
 
-Authentication is opt-in for HTTP. With `-auth <bolt-path>`, `/mcp` requires `Authorization: Bearer <api-key>` and `/register` creates a key for an email address. Without `-auth`, HTTP remains open and unauthenticated. Stdio always runs without authentication or rate limits.
+Authentication is opt-in for HTTP. `-auth` is the global authentication switch and must be set before selecting an authentication method. With `-api-key-auth`, `/mcp` requires `Authorization: Bearer <api-key>` and `/register` creates a key for an email address. The Bolt database defaults to `keys.db` in the current working directory; use `-api-key-db <bolt-path>` to override it. Without `-auth`, HTTP remains open and unauthenticated. Stdio always runs without authentication or rate limits.
 
-The HTTP server can instead act as an OAuth 2.1 resource server. Set all three OAuth flags together:
+The HTTP server can instead act as an OAuth 2.1 resource server. Select it with `-oauth` and set all three OAuth configuration flags:
 
 ```bash
 ./bin/mcp -http 127.0.0.1:8080 \
+  -auth \
+  -oauth \
   -oauth-issuer https://issuer.example.com \
   -oauth-jwks-url https://issuer.example.com/.well-known/jwks.json \
   -oauth-audience https://mcp.example.com/mcp
 ```
 
-The server fetches and refreshes the configured JWKS, then validates each bearer token's signature, issuer, audience, expiration, not-before time, and subject. The audience must be the MCP resource identifier. OAuth-authenticated requests are rate limited by token subject. Stdio does not accept the OAuth flags.
+The server fetches and refreshes the configured JWKS, then validates each bearer token's signature, issuer, audience, expiration, not-before time, and subject. The audience must be the MCP resource identifier. OAuth-authenticated requests are rate limited by token subject. Stdio does not accept the authentication flags.
 
 While OAuth is enabled, `GET /.well-known/oauth-protected-resource` is public and returns the RFC 9728 protected-resource metadata. Unauthorized `/mcp` requests return `401 Unauthorized` with a `WWW-Authenticate` challenge that points clients to that metadata document.
 
 API-key and OAuth authentication are independent and can be enabled together. In that mode, `/mcp` accepts a request when either the API key or the OAuth bearer token validates; `/register` remains available for API keys. OAuth-only deployments remain stateless and do not need the Bolt PVC or single-replica constraint.
 
+The CLI authentication flags are a breaking change from the former `-auth <bolt-path>` form. Migrate API-key authentication to `-auth -api-key-auth`, optionally adding `-api-key-db <bolt-path>` when the database should not use the default path.
+
 ```bash
 make run-http            # builds, then serves on http://127.0.0.1:8080/mcp
-./bin/mcp -http 127.0.0.1:8080 -auth ./keys.db
+./bin/mcp -http 127.0.0.1:8080 -auth -api-key-auth -api-key-db ./keys.db
 docker run --rm -p 8080:8080 mcp
 ```
 
@@ -105,15 +109,38 @@ HPA with one to three replicas and uses `ClientIP` session affinity because
 MCP sessions are held in memory. Affinity is not a session guarantee: a client
 IP change or pod replacement can still interrupt a session.
 
-Chart authentication is off by default. Setting `auth.enabled=true` adds a
-`ReadWriteOnce` claim for the Bolt database, passes `-auth /data/keys.db` to
-the container, and forces one replica with the HPA disabled because Bolt's
-file lock allows only one process.
+Chart authentication is off by default. `auth.enabled` is the global switch:
+when it is false, neither authentication method is enabled, regardless of the
+nested method settings. When it is true, at least one of `auth.apikey.enabled`
+or `auth.oauth.enabled` must be enabled.
 
-OAuth resource-server authentication is configured independently under
-`auth.oauth`. Enable it with `auth.oauth.enabled=true` and provide `issuer`,
-`audience`, and `jwksUrl`. OAuth-only deployments remain stateless: they do
-not create a Bolt claim and can keep the HPA enabled.
+`auth.apikey.enabled` controls the legacy Bolt-backed API-key method. Enabling
+it exposes `/register`, accepts API-key bearer credentials, adds a
+`ReadWriteOnce` claim for the Bolt database, passes `-api-key-auth` and
+`-api-key-db /data/keys.db` to the container, and forces one replica with the HPA disabled because Bolt's
+file lock allows only one process. Disabling it removes the API-key method,
+`/register`, the claim, and the single-replica constraint.
+
+`auth.oauth.enabled` controls OAuth resource-server authentication and requires
+`issuer`, `audience`, and `jwksUrl` under `auth.oauth`. OAuth-only deployments
+remain stateless: they do not create a Bolt claim and can keep the HPA
+enabled.
+
+```yaml
+auth:
+  enabled: true
+  apikey:
+    enabled: false
+  oauth:
+    enabled: true
+    issuer: https://issuer.example.com
+    audience: https://mcp.example.com/mcp
+    jwksUrl: https://issuer.example.com/.well-known/jwks.json
+```
+
+This chart values layout is a breaking migration from the previous API-key
+configuration. Installations that previously used `auth.enabled=true` for API
+keys must now set both `auth.enabled=true` and `auth.apikey.enabled=true`.
 
 ```bash
 make helm-lint  # lint and render the chart without a cluster

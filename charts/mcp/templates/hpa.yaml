@@ -1,4 +1,4 @@
-{{- if and .Values.autoscaling.enabled (not .Values.auth.enabled) }}
+{{- if and .Values.autoscaling.enabled (not (and .Values.auth.enabled .Values.auth.apikey.enabled)) }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

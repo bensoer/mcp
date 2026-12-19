@@ -9,6 +9,8 @@ tests:
 
   - it: does not render a claim for stateless OAuth authentication
     set:
+      auth.enabled: true
+      auth.apikey.enabled: false
       auth.oauth.enabled: true
       auth.oauth.issuer: https://issuer.example.test
       auth.oauth.audience: https://mcp.example.test/mcp
@@ -17,9 +19,18 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: renders a single-writer claim when authentication is enabled
+  - it: does not render a claim when the global authentication switch is off
+    set:
+      auth.enabled: false
+      auth.apikey.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a single-writer claim when API key authentication is enabled
     set:
       auth.enabled: true
+      auth.apikey.enabled: true
     asserts:
       - isKind:
           of: PersistentVolumeClaim
