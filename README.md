@@ -22,26 +22,6 @@ python3 .agents/skills/test-resource-document/scripts/test_resource.py
 
 The binary is `./bin/mcp`. Run it from the repository root, or set `MCP_ASSET_ROOT`.
 
-## Tools
-
-The server exposes tools for discovering served documents and, for clients
-that cannot call `resources/read`, retrieving a full document by its exact
-URI:
-
-| Tool | Purpose |
-|------|---------|
-| `discover_standards` | List `standards://` document metadata |
-| `discover_workflows` | List `workflows://` document metadata |
-| `search_standards` | Search standard metadata and document bodies |
-| `search_workflows` | Search workflow metadata and document bodies |
-| `get_standard` | Return the full Markdown document for one `standards://` URI |
-| `get_workflow` | Return the full Markdown document for one `workflows://` URI |
-
-Use the corresponding `search_*` or `discover_*` tool to find a valid URI before
-calling `get_standard` or `get_workflow`. The returned document includes its
-YAML frontmatter and body. When a well-formed URI does not exist, the error may
-include "Did you mean" suggestions for close URIs from the same scheme.
-
 ## Connect a client
 
 ```json
@@ -180,6 +160,21 @@ Published GitHub Releases push the container image to `ghcr.io/bensoer/mcp`
 and the Helm chart to `oci://ghcr.io/bensoer/mcp/helm-mcp`. The chart name is
 `helm-mcp`, so it does not replace the `mcp` image in that registry. The
 packaged chart `.tgz` is also attached to the GitHub Release.
+
+## Tools
+
+| Tool | Purpose |
+|------|---------|
+| `discover_standards` | List `standards://` resource metadata. |
+| `discover_workflows` | List `workflows://` resource metadata. |
+| `search_standards` | Search standards metadata and document bodies. |
+| `search_workflows` | Search workflow metadata and document bodies. |
+| `get_standard` | Return the full Markdown document, including frontmatter, for one `standards://` URI. Use `search_standards` or `discover_standards` to find valid URIs first. |
+| `get_workflow` | Return the full Markdown document, including frontmatter, for one `workflows://` URI. Use `search_workflows` or `discover_workflows` to find valid URIs first. |
+
+When a well-formed `get_standard` or `get_workflow` URI does not exist, the
+error may include "Did you mean" suggestions for close URIs from the same
+scheme.
 
 ## Layout
 

@@ -21,6 +21,7 @@ import (
 
 const (
 	commitMessagesURI = "standards://git/commit-messages"
+	workflowURI       = "workflows://create-pull-request"
 	serverName        = "Ben's Standards, Practices, Linting & Expectations For AI Agents"
 )
 
@@ -159,6 +160,25 @@ func TestMCPHTTPService(t *testing.T) {
 		}
 	})
 
+	t.Run("get workflow", func(t *testing.T) {
+		resourceResult, err := session.ReadResource(ctx, &mcp.ReadResourceParams{URI: workflowURI})
+		if err != nil {
+			t.Fatalf("ReadResource: %v", err)
+		}
+		if len(resourceResult.Contents) != 1 {
+			t.Fatalf("content count = %d, want 1", len(resourceResult.Contents))
+		}
+
+		var output workflowOutput
+		callTool(t, ctx, session, "get_workflow", map[string]any{"uri": workflowURI}, &output)
+		if output.URI != workflowURI {
+			t.Errorf("URI = %q, want %q", output.URI, workflowURI)
+		}
+		if output.Contents != resourceResult.Contents[0].Text {
+			t.Errorf("get_workflow contents do not match resources/read:\ntool:    %q\nresource: %q", output.Contents, resourceResult.Contents[0].Text)
+		}
+	})
+
 	t.Run("discover standards", func(t *testing.T) {
 		var output resourceListOutput
 		callTool(t, ctx, session, "discover_standards", map[string]any{}, &output)
@@ -211,9 +231,6 @@ func TestMCPHTTPService(t *testing.T) {
 		}
 		if !strings.Contains(output.Contents, "uri: "+commitMessagesURI) {
 			t.Error("contents do not contain the frontmatter URI")
-		}
-		if !strings.Contains(output.Contents, "# Commit Message Standards") {
-			t.Error("contents do not contain the document body")
 		}
 
 		resource, err := session.ReadResource(ctx, &mcp.ReadResourceParams{URI: commitMessagesURI})
@@ -327,6 +344,11 @@ type resourceListOutput struct {
 }
 
 type standardDocumentOutput struct {
+	URI      string `json:"uri"`
+	Contents string `json:"contents"`
+}
+
+type workflowOutput struct {
 	URI      string `json:"uri"`
 	Contents string `json:"contents"`
 }
