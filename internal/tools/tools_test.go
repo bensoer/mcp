@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"mcp/internal/utils"
@@ -352,6 +353,123 @@ func TestFindSimilarURIs_DeterministicTieOrder(t *testing.T) {
 		if got[i].URI != want[i] {
 			t.Errorf("FindSimilarURIs() URI %d = %q, want %q", i, got[i].URI, want[i])
 		}
+	}
+}
+
+func TestGetWorkflow_BlankURI(t *testing.T) {
+	finder := &mockAssetsFinder{}
+
+	_, _, err := getWorkflow(t.Context(), nil, GetWorkflowInput{URI: "  "}, finder)
+	if err == nil {
+		t.Fatal("getWorkflow() expected error for blank uri")
+	}
+	if !strings.Contains(err.Error(), "uri is required") {
+		t.Errorf("error = %q, want it to explain that uri is required", err)
+	}
+	if !strings.Contains(err.Error(), "search_workflows") || !strings.Contains(err.Error(), "discover_workflows") {
+		t.Errorf("error = %q, want discovery tool recommendations", err)
+	}
+}
+
+func TestGetWorkflow_WrongScheme(t *testing.T) {
+	finder := &mockAssetsFinder{
+		paths: []string{"standard.md"},
+		contents: map[string]string{
+			"standard.md": validAssetYAML("standards://test/alpha", "Alpha Standard"),
+		},
+	}
+	inputURI := "standards://test/alpha"
+
+	_, _, err := getWorkflow(t.Context(), nil, GetWorkflowInput{URI: inputURI}, finder)
+	if err == nil {
+		t.Fatal("getWorkflow() expected error for standards:// uri")
+	}
+	if !strings.Contains(err.Error(), inputURI) {
+		t.Errorf("error = %q, want it to echo %q", err, inputURI)
+	}
+	if !strings.Contains(err.Error(), "expected workflows://") {
+		t.Errorf("error = %q, want expected scheme", err)
+	}
+	if !strings.Contains(err.Error(), "get_standard") || !strings.Contains(err.Error(), "search_standards") {
+		t.Errorf("error = %q, want standards tool recommendations", err)
+	}
+}
+
+func TestGetWorkflow_UnknownURI(t *testing.T) {
+	finder := &mockAssetsFinder{
+		paths: []string{"workflow.md"},
+		contents: map[string]string{
+			"workflow.md": validAssetYAML("workflows://test/alpha", "Alpha Workflow"),
+		},
+	}
+	inputURI := "workflows://test/unknown"
+
+	_, _, err := getWorkflow(t.Context(), nil, GetWorkflowInput{URI: inputURI}, finder)
+	if err == nil {
+		t.Fatal("getWorkflow() expected error for unknown uri")
+	}
+	if !strings.Contains(err.Error(), inputURI) {
+		t.Errorf("error = %q, want it to echo %q", err, inputURI)
+	}
+	if !strings.Contains(err.Error(), "search_workflows") || !strings.Contains(err.Error(), "discover_workflows") {
+		t.Errorf("error = %q, want discovery tool recommendations", err)
+	}
+}
+
+func TestGetWorkflow_ValidURI(t *testing.T) {
+	workflowContents := validAssetYAML("workflows://test/alpha", "Alpha Workflow")
+	finder := &mockAssetsFinder{
+		paths: []string{"workflow.md"},
+		contents: map[string]string{
+			"workflow.md": workflowContents,
+		},
+	}
+
+	_, output, err := getWorkflow(t.Context(), nil, GetWorkflowInput{URI: "workflows://test/alpha"}, finder)
+	if err != nil {
+		t.Fatalf("getWorkflow() error: %v", err)
+	}
+	if output.URI != "workflows://test/alpha" {
+		t.Errorf("URI = %q, want %q", output.URI, "workflows://test/alpha")
+	}
+	if output.Contents != workflowContents {
+		t.Errorf("contents = %q, want %q", output.Contents, workflowContents)
+	}
+}
+
+func TestBootstrapServer_CallTool_GetWorkflow(t *testing.T) {
+	workflowContents := validAssetYAML("workflows://test/alpha", "Alpha Workflow")
+	mock := &mockAssetsFinder{
+		paths: []string{"workflow.md", "standard.md"},
+		contents: map[string]string{
+			"workflow.md": workflowContents,
+			"standard.md": validAssetYAML("standards://test/alpha", "Alpha Standard"),
+		},
+	}
+	ctx, cs := newConnectedClient(t, mock)
+
+	listResult, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatalf("cs.ListTools() error: %v", err)
+	}
+	found := false
+	for _, tool := range listResult.Tools {
+		if tool.Name == GetWorkflowName {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("%s not found in tools/list", GetWorkflowName)
+	}
+
+	var output GetWorkflowOutput
+	unwrapToolResult(t, ctx, cs, GetWorkflowName, map[string]any{"uri": "workflows://test/alpha"}, &output)
+	if output.URI != "workflows://test/alpha" {
+		t.Errorf("URI = %q, want %q", output.URI, "workflows://test/alpha")
+	}
+	if output.Contents != workflowContents {
+		t.Errorf("contents = %q, want %q", output.Contents, workflowContents)
 	}
 }
 

@@ -161,6 +161,16 @@ and the Helm chart to `oci://ghcr.io/bensoer/mcp/helm-mcp`. The chart name is
 `helm-mcp`, so it does not replace the `mcp` image in that registry. The
 packaged chart `.tgz` is also attached to the GitHub Release.
 
+## Tools
+
+| Tool | Purpose |
+|------|---------|
+| `discover_standards` | List `standards://` resource metadata. |
+| `discover_workflows` | List `workflows://` resource metadata. |
+| `search_standards` | Search standards metadata and document bodies. |
+| `search_workflows` | Search workflow metadata and document bodies. |
+| `get_workflow` | Return the full Markdown document, including frontmatter, for one `workflows://` URI. Use `search_workflows` or `discover_workflows` to find valid URIs first. |
+
 ## Layout
 
 ```
