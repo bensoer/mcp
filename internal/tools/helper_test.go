@@ -241,4 +241,98 @@ func TestSearchMetadata_Error(t *testing.T) {
 	}
 }
 
+func TestGetContentsByURI(t *testing.T) {
+	workflowContents := validAssetYAML("workflows://test/alpha", "Alpha Workflow")
+	mock := &mockAssetsFinder{
+		paths: []string{"workflow.md", "standard.md"},
+		contents: map[string]string{
+			"workflow.md": workflowContents,
+			"standard.md": validAssetYAML("standards://test/alpha", "Alpha Standard"),
+		},
+	}
+
+	contents, found, err := GetContentsByURI(mock, "  workflows://test/alpha  ", "workflows://")
+	if err != nil {
+		t.Fatalf("GetContentsByURI() error: %v", err)
+	}
+	if !found {
+		t.Fatal("GetContentsByURI() found = false, want true")
+	}
+	if string(contents) != workflowContents {
+		t.Errorf("contents = %q, want %q", contents, workflowContents)
+	}
+}
+
+func TestGetContentsByURI_TrimsFrontmatterURI(t *testing.T) {
+	workflowContents := `---
+uri: "  workflows://test/spaced  "
+name: Spaced Workflow
+---
+# Spaced Workflow
+`
+	mock := &mockAssetsFinder{
+		paths: []string{"workflow.md"},
+		contents: map[string]string{
+			"workflow.md": workflowContents,
+		},
+	}
+
+	contents, found, err := GetContentsByURI(mock, "workflows://test/spaced", "workflows://")
+	if err != nil {
+		t.Fatalf("GetContentsByURI() error: %v", err)
+	}
+	if !found {
+		t.Fatal("GetContentsByURI() found = false, want true")
+	}
+	if string(contents) != workflowContents {
+		t.Errorf("contents = %q, want %q", contents, workflowContents)
+	}
+}
+
+func TestGetContentsByURI_NotFound(t *testing.T) {
+	mock := &mockAssetsFinder{
+		paths: []string{"workflow.md"},
+		contents: map[string]string{
+			"workflow.md": validAssetYAML("workflows://test/alpha", "Alpha Workflow"),
+		},
+	}
+
+	_, found, err := GetContentsByURI(mock, "workflows://test/unknown", "workflows://")
+	if err != nil {
+		t.Fatalf("GetContentsByURI() error: %v", err)
+	}
+	if found {
+		t.Fatal("GetContentsByURI() found = true, want false")
+	}
+}
+
+func TestGetContentsByURI_SchemeScoped(t *testing.T) {
+	mock := &mockAssetsFinder{
+		paths: []string{"standard.md"},
+		contents: map[string]string{
+			"standard.md": validAssetYAML("standards://test/alpha", "Alpha Standard"),
+		},
+	}
+
+	_, found, err := GetContentsByURI(mock, "standards://test/alpha", "workflows://")
+	if err != nil {
+		t.Fatalf("GetContentsByURI() error: %v", err)
+	}
+	if found {
+		t.Fatal("GetContentsByURI() found = true for a different scheme")
+	}
+}
+
+func TestGetContentsByURI_AssetError(t *testing.T) {
+	finder := &mockAssetsFinder{loadErr: errors.New("disk failure")}
+
+	_, _, err := GetContentsByURI(finder, "workflows://test/alpha", "workflows://")
+	if err == nil {
+		t.Fatal("GetContentsByURI() expected error from GetAllAssetPaths, got nil")
+	}
+	if err.Error() != "failed to list asset paths: disk failure" {
+		t.Errorf("error = %q, want error containing 'failed to list asset paths'", err)
+	}
+}
+
 // TestStringHasAllTerms tests the stringHasAllTerms helper function.

@@ -21,6 +21,7 @@ import (
 
 const (
 	commitMessagesURI = "standards://git/commit-messages"
+	workflowURI       = "workflows://create-pull-request"
 	serverName        = "Ben's Standards, Practices, Linting & Expectations For AI Agents"
 )
 
@@ -149,11 +150,31 @@ func TestMCPHTTPService(t *testing.T) {
 		want := []string{
 			"discover_standards",
 			"discover_workflows",
+			"get_workflow",
 			"search_standards",
 			"search_workflows",
 		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("tool names = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("get workflow", func(t *testing.T) {
+		resourceResult, err := session.ReadResource(ctx, &mcp.ReadResourceParams{URI: workflowURI})
+		if err != nil {
+			t.Fatalf("ReadResource: %v", err)
+		}
+		if len(resourceResult.Contents) != 1 {
+			t.Fatalf("content count = %d, want 1", len(resourceResult.Contents))
+		}
+
+		var output workflowOutput
+		callTool(t, ctx, session, "get_workflow", map[string]any{"uri": workflowURI}, &output)
+		if output.URI != workflowURI {
+			t.Errorf("URI = %q, want %q", output.URI, workflowURI)
+		}
+		if output.Contents != resourceResult.Contents[0].Text {
+			t.Errorf("get_workflow contents do not match resources/read:\ntool:    %q\nresource: %q", output.Contents, resourceResult.Contents[0].Text)
 		}
 	})
 
@@ -299,6 +320,11 @@ type resourceListOutput struct {
 	Resources []resourceMetadata `json:"resources"`
 }
 
+type workflowOutput struct {
+	URI      string `json:"uri"`
+	Contents string `json:"contents"`
+}
+
 type bearerRoundTripper struct {
 	token string
 	base  http.RoundTripper
@@ -376,7 +402,7 @@ func assertRetryAfter(t *testing.T, value string) {
 	}
 }
 
-func callTool(t *testing.T, ctx context.Context, session *mcp.ClientSession, name string, args map[string]any, output *resourceListOutput) {
+func callTool(t *testing.T, ctx context.Context, session *mcp.ClientSession, name string, args map[string]any, output any) {
 	t.Helper()
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 	if err != nil {

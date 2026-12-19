@@ -2,6 +2,7 @@ package internal
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -256,6 +257,78 @@ func TestBootstrapServer_Integration(t *testing.T) {
 	expectedContent := mock.contents["greeting.md"]
 	if result.Contents[0].Text != expectedContent {
 		t.Errorf("content mismatch:\ngot:  %q\nwant: %q", result.Contents[0].Text, expectedContent)
+	}
+}
+
+func TestBootstrapServer_CallTool_GetWorkflowMatchesResourceRead(t *testing.T) {
+	workflowContents := validAssetYAML("workflows://test/alpha", "Alpha Workflow")
+	mock := &mockAssetsFinder{
+		paths: []string{"workflow.md", "standard.md"},
+		contents: map[string]string{
+			"workflow.md": workflowContents,
+			"standard.md": validAssetYAML("standards://test/alpha", "Alpha Standard"),
+		},
+	}
+
+	server, err := BootstrapServer(mock)
+	if err != nil {
+		t.Fatalf("BootstrapServer() error: %v", err)
+	}
+
+	ctx := context.Background()
+	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
+	t1, t2 := mcp.NewInMemoryTransports()
+	if _, err := server.Connect(ctx, t1, nil); err != nil {
+		t.Fatalf("server.Connect() error: %v", err)
+	}
+	cs, err := client.Connect(ctx, t2, nil)
+	if err != nil {
+		t.Fatalf("client.Connect() error: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := cs.Close(); err != nil {
+			t.Logf("error closing client session: %v", err)
+		}
+	})
+
+	result, err := cs.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "get_workflow",
+		Arguments: map[string]any{"uri": "workflows://test/alpha"},
+	})
+	if err != nil {
+		t.Fatalf("cs.CallTool() error: %v", err)
+	}
+	if result.IsError {
+		t.Fatalf("cs.CallTool() returned a tool error: %v", result.GetError())
+	}
+	outputMap, ok := result.StructuredContent.(map[string]any)
+	if !ok {
+		t.Fatalf("expected map for StructuredContent, got %T", result.StructuredContent)
+	}
+	encodedOutput, err := json.Marshal(outputMap)
+	if err != nil {
+		t.Fatalf("failed to marshal StructuredContent: %v", err)
+	}
+	var output struct {
+		URI      string `json:"uri"`
+		Contents string `json:"contents"`
+	}
+	if err := json.Unmarshal(encodedOutput, &output); err != nil {
+		t.Fatalf("failed to unmarshal StructuredContent: %v", err)
+	}
+
+	resourceResult, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: "workflows://test/alpha"})
+	if err != nil {
+		t.Fatalf("cs.ReadResource() error: %v", err)
+	}
+	if len(resourceResult.Contents) != 1 {
+		t.Fatalf("expected 1 content item, got %d", len(resourceResult.Contents))
+	}
+	if output.URI != "workflows://test/alpha" {
+		t.Errorf("tool URI = %q, want %q", output.URI, "workflows://test/alpha")
+	}
+	if output.Contents != resourceResult.Contents[0].Text {
+		t.Errorf("tool contents do not match resources/read:\ntool:    %q\nresource: %q", output.Contents, resourceResult.Contents[0].Text)
 	}
 }
 
