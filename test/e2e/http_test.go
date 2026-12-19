@@ -150,6 +150,7 @@ func TestMCPHTTPService(t *testing.T) {
 		want := []string{
 			"discover_standards",
 			"discover_workflows",
+			"get_standard",
 			"get_workflow",
 			"search_standards",
 			"search_workflows",
@@ -219,6 +220,28 @@ func TestMCPHTTPService(t *testing.T) {
 			if !strings.HasPrefix(resource.URI, "standards://") {
 				t.Errorf("URI = %q, want standards:// prefix", resource.URI)
 			}
+		}
+	})
+
+	t.Run("get standard", func(t *testing.T) {
+		var output standardDocumentOutput
+		callTool(t, ctx, session, "get_standard", map[string]any{"uri": commitMessagesURI}, &output)
+		if output.URI != commitMessagesURI {
+			t.Errorf("URI = %q, want %q", output.URI, commitMessagesURI)
+		}
+		if !strings.Contains(output.Contents, "uri: "+commitMessagesURI) {
+			t.Error("contents do not contain the frontmatter URI")
+		}
+
+		resource, err := session.ReadResource(ctx, &mcp.ReadResourceParams{URI: commitMessagesURI})
+		if err != nil {
+			t.Fatalf("ReadResource: %v", err)
+		}
+		if len(resource.Contents) != 1 {
+			t.Fatalf("resource content count = %d, want 1", len(resource.Contents))
+		}
+		if output.Contents != resource.Contents[0].Text {
+			t.Error("get_standard contents differ from resources/read contents")
 		}
 	})
 
@@ -320,6 +343,11 @@ type resourceListOutput struct {
 	Resources []resourceMetadata `json:"resources"`
 }
 
+type standardDocumentOutput struct {
+	URI      string `json:"uri"`
+	Contents string `json:"contents"`
+}
+
 type workflowOutput struct {
 	URI      string `json:"uri"`
 	Contents string `json:"contents"`
@@ -402,7 +430,7 @@ func assertRetryAfter(t *testing.T, value string) {
 	}
 }
 
-func callTool(t *testing.T, ctx context.Context, session *mcp.ClientSession, name string, args map[string]any, output any) {
+func callTool[O any](t *testing.T, ctx context.Context, session *mcp.ClientSession, name string, args map[string]any, output *O) {
 	t.Helper()
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 	if err != nil {
