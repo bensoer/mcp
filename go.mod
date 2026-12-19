@@ -2,6 +2,8 @@ module mcp
 
 go 1.27.3
 
+toolchain go1.27.5
+
 require (
 	github.com/MicahParks/keyfunc/v3 v3.9.2
 	github.com/adrg/frontmatter v0.2.0
