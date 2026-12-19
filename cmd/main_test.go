@@ -61,7 +61,6 @@ func TestParseServerConfigValidatesAuthFlags(t *testing.T) {
 		name string
 		args []string
 	}{
-		{name: "missing API key database", args: []string{"-http", "127.0.0.1:8080", "-auth", "-api-key-auth"}},
 		{name: "API key database without method", args: []string{"-http", "127.0.0.1:8080", "-api-key-db", "/tmp/keys.db"}},
 		{name: "API key method without global switch", args: []string{"-http", "127.0.0.1:8080", "-api-key-auth", "-api-key-db", "/tmp/keys.db"}},
 		{name: "global switch without method", args: []string{"-http", "127.0.0.1:8080", "-auth"}},
@@ -86,6 +85,7 @@ func TestParseServerConfigValidatesOAuthFlags(t *testing.T) {
 		{name: "missing JWKS URL", args: []string{"-http", "127.0.0.1:8080", "-auth", "-oauth", "-oauth-issuer", "https://issuer.example.test", "-oauth-audience", "https://mcp.example.test/mcp"}},
 		{name: "missing audience", args: []string{"-http", "127.0.0.1:8080", "-auth", "-oauth", "-oauth-issuer", "https://issuer.example.test", "-oauth-jwks-url", "https://issuer.example.test/jwks"}},
 		{name: "configuration without method", args: []string{"-http", "127.0.0.1:8080", "-auth", "-oauth-issuer", "https://issuer.example.test", "-oauth-jwks-url", "https://issuer.example.test/jwks", "-oauth-audience", "https://mcp.example.test/mcp"}},
+		{name: "API key database with OAuth only", args: []string{"-http", "127.0.0.1:8080", "-auth", "-oauth", "-api-key-db", "/tmp/keys.db", "-oauth-issuer", "https://issuer.example.test", "-oauth-jwks-url", "https://issuer.example.test/jwks", "-oauth-audience", "https://mcp.example.test/mcp"}},
 		{name: "method without global switch", args: []string{"-http", "127.0.0.1:8080", "-oauth", "-oauth-issuer", "https://issuer.example.test", "-oauth-jwks-url", "https://issuer.example.test/jwks", "-oauth-audience", "https://mcp.example.test/mcp"}},
 		{name: "requires HTTP", args: []string{"-auth", "-oauth", "-oauth-issuer", "https://issuer.example.test", "-oauth-jwks-url", "https://issuer.example.test/jwks", "-oauth-audience", "https://mcp.example.test/mcp"}},
 		{name: "whitespace value", args: []string{"-http", "127.0.0.1:8080", "-auth", "-oauth", "-oauth-issuer", "https://issuer.example.test", "-oauth-jwks-url", "https://issuer.example.test/jwks", "-oauth-audience", " "}},
@@ -96,6 +96,16 @@ func TestParseServerConfigValidatesOAuthFlags(t *testing.T) {
 				t.Fatal("expected invalid OAuth flag combination to be rejected")
 			}
 		})
+	}
+}
+
+func TestParseServerConfigAcceptsDefaultAPIKeyDatabase(t *testing.T) {
+	config, err := parseServerConfig([]string{"-http", "127.0.0.1:8080", "-auth", "-api-key-auth"})
+	if err != nil {
+		t.Fatalf("parse server config: %v", err)
+	}
+	if config.apiKeyDB != defaultAPIKeyDBPath {
+		t.Errorf("API key database: got %q, want %q", config.apiKeyDB, defaultAPIKeyDBPath)
 	}
 }
 
