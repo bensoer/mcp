@@ -47,12 +47,12 @@ func ListAllMetadata(finder utils.AssetsFinder) ([]ResourceMetadata, error) {
 // for a URI suggestion. The cutoff is pinned by the anchor table below so corpus
 // changes cannot silently alter suggestion quality.
 //
-//	input URI                              candidate                         similarity
-//	standards://git/commit-mesages          standards://git/commit-messages  0.968
-//	standards://git/comit                   standards://git/commit-staging   0.700
-//	standards://git/comt                    standards://git/commit-staging   0.667
-//	standards://git/pull-requests           standards://git/commit-messages  0.613
-//	standards://llamas                      standards://git/commit-messages  0.484
+//	input URI                     commit-messages   commit-staging   verdict at 0.65
+//	standards://git/commit-mesages  0.968           0.800           suggest
+//	standards://git/comit           0.677           0.700           suggest both
+//	standards://git/comt            0.645           0.667           suggest staging
+//	standards://git/pull-requests   0.613           0.533           no suggestion
+//	standards://llamas              0.484           0.467           no suggestion
 //
 // The 0.65 threshold rejects the invented-topic false positive while retaining
 // the weaker real-typo candidate. Prefer false negatives over false positives.
