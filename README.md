@@ -39,7 +39,7 @@ The binary is `./bin/mcp`. Run it from the repository root, or set `MCP_ASSET_RO
 
 Streamable HTTP negotiates the newest supported MCP spec, `2026-07-28`; older clients still use `initialize` through `2025-11-25`. HTTP is stateless (no session id; `GET /mcp` is 405). TLS is outside the process.
 
-Authentication is opt-in for HTTP. `-auth` is the global authentication switch and must be set before selecting an authentication method. With `-api-key-auth` and `-api-key-db <bolt-path>`, `/mcp` requires `Authorization: Bearer <api-key>` and `/register` creates a key for an email address. Without `-auth`, HTTP remains open and unauthenticated. Stdio always runs without authentication or rate limits.
+Authentication is opt-in for HTTP. `-auth` is the global authentication switch and must be set before selecting an authentication method. With `-api-key-auth`, `/mcp` requires `Authorization: Bearer <api-key>` and `/register` creates a key for an email address. The Bolt database defaults to `keys.db` in the current working directory; use `-api-key-db <bolt-path>` to override it. Without `-auth`, HTTP remains open and unauthenticated. Stdio always runs without authentication or rate limits.
 
 The HTTP server can instead act as an OAuth 2.1 resource server. Select it with `-oauth` and set all three OAuth configuration flags:
 
@@ -58,7 +58,7 @@ While OAuth is enabled, `GET /.well-known/oauth-protected-resource` is public an
 
 API-key and OAuth authentication are independent and can be enabled together. In that mode, `/mcp` accepts a request when either the API key or the OAuth bearer token validates; `/register` remains available for API keys. OAuth-only deployments remain stateless and do not need the Bolt PVC or single-replica constraint.
 
-The CLI authentication flags are a breaking change from the former `-auth <bolt-path>` form. Migrate API-key authentication to `-auth -api-key-auth -api-key-db <bolt-path>`.
+The CLI authentication flags are a breaking change from the former `-auth <bolt-path>` form. Migrate API-key authentication to `-auth -api-key-auth`, optionally adding `-api-key-db <bolt-path>` when the database should not use the default path.
 
 ```bash
 make run-http            # builds, then serves on http://127.0.0.1:8080/mcp
