@@ -7,6 +7,16 @@ tests:
       - hasDocuments:
           count: 0
 
+  - it: does not render a claim for stateless OAuth authentication
+    set:
+      auth.oauth.enabled: true
+      auth.oauth.issuer: https://issuer.example.test
+      auth.oauth.audience: https://mcp.example.test/mcp
+      auth.oauth.jwksUrl: https://issuer.example.test/.well-known/jwks.json
+    asserts:
+      - hasDocuments:
+          count: 0
+
   - it: renders a single-writer claim when authentication is enabled
     set:
       auth.enabled: true

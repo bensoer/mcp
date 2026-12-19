@@ -132,6 +132,65 @@ tests:
           path: spec.template.spec.volumes
           count: 2
 
+  - it: renders stateless OAuth authentication without Bolt constraints
+    set:
+      auth.oauth.enabled: true
+      auth.oauth.issuer: https://issuer.example.test
+      auth.oauth.audience: https://mcp.example.test/mcp
+      auth.oauth.jwksUrl: https://issuer.example.test/.well-known/jwks.json
+    asserts:
+      - notExists:
+          path: spec.replicas
+      - notExists:
+          path: spec.strategy
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - "-http"
+            - "0.0.0.0:8080"
+            - "-oauth-issuer"
+            - "https://issuer.example.test"
+            - "-oauth-jwks-url"
+            - "https://issuer.example.test/.well-known/jwks.json"
+            - "-oauth-audience"
+            - "https://mcp.example.test/mcp"
+      - notExists:
+          path: spec.template.spec.securityContext.fsGroup
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+      - notExists:
+          path: spec.template.spec.volumes
+
+  - it: renders API key and OAuth authentication together
+    set:
+      auth.enabled: true
+      autoscaling.enabled: false
+      auth.oauth.enabled: true
+      auth.oauth.issuer: https://issuer.example.test
+      auth.oauth.audience: https://mcp.example.test/mcp
+      auth.oauth.jwksUrl: https://issuer.example.test/.well-known/jwks.json
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - "-http"
+            - "0.0.0.0:8080"
+            - "-auth"
+            - "/data/keys.db"
+            - "-oauth-issuer"
+            - "https://issuer.example.test"
+            - "-oauth-jwks-url"
+            - "https://issuer.example.test/.well-known/jwks.json"
+            - "-oauth-audience"
+            - "https://mcp.example.test/mcp"
+
+  - it: fails when OAuth authentication is missing its issuer
+    set:
+      auth.oauth.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "auth.oauth.issuer is required when OAuth authentication is enabled"
+
   - it: fails when authentication is enabled with autoscaling
     set:
       auth.enabled: true

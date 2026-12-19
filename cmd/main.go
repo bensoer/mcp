@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"net/http"
@@ -24,6 +25,10 @@ import (
 // transport on "/mcp" with a minimal health endpoint. It is shared by main
 // (the -http path) and the package test.
 func newMCPHandler(server *mcp.Server) http.Handler {
+	return newMCPHandlerWithOAuth(server, nil)
+}
+
+func newMCPHandlerWithOAuth(server *mcp.Server, oauthValidator *auth.OAuthValidator) http.Handler {
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
 		return server
 	}, &mcp.StreamableHTTPOptions{
@@ -35,13 +40,32 @@ func newMCPHandler(server *mcp.Server) http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok\n"))
 	})
+	if oauthValidator != nil {
+		mux.HandleFunc("GET /.well-known/oauth-protected-resource", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(protectedResourceMetadata{
+				Resource:             oauthValidator.Audience(),
+				AuthorizationServers: []string{oauthValidator.Issuer()},
+			})
+		})
+	}
 	return mux
 }
 
+type protectedResourceMetadata struct {
+	Resource             string   `json:"resource"`
+	AuthorizationServers []string `json:"authorization_servers"`
+}
+
 type serverConfig struct {
-	httpAddr  string
-	authPath  string
-	rateLimit int
+	httpAddr      string
+	authPath      string
+	rateLimit     int
+	oauthIssuer   string
+	oauthJWKSURL  string
+	oauthAudience string
+	oauthEnabled  bool
 }
 
 func parseServerConfig(args []string) (serverConfig, error) {
@@ -51,6 +75,9 @@ func parseServerConfig(args []string) (serverConfig, error) {
 	httpAddr := fs.String("http", "", "host:port for streamable HTTP transport; empty means stdio")
 	authPath := fs.String("auth", "", "Bolt database path for HTTP API key authentication; empty means authentication is off")
 	rateLimit := fs.Int("rate-limit", 0, "sustained HTTP requests per second per identity; zero uses defaults")
+	oauthIssuer := fs.String("oauth-issuer", "", "OAuth token issuer for HTTP resource-server authentication")
+	oauthJWKSURL := fs.String("oauth-jwks-url", "", "OAuth JWKS URL for HTTP resource-server authentication")
+	oauthAudience := fs.String("oauth-audience", "", "OAuth resource identifier and required token audience")
 	if err := fs.Parse(args); err != nil {
 		return serverConfig{}, err
 	}
@@ -67,9 +94,12 @@ func parseServerConfig(args []string) (serverConfig, error) {
 	})
 
 	config := serverConfig{
-		httpAddr:  *httpAddr,
-		authPath:  *authPath,
-		rateLimit: *rateLimit,
+		httpAddr:      *httpAddr,
+		authPath:      *authPath,
+		rateLimit:     *rateLimit,
+		oauthIssuer:   strings.TrimSpace(*oauthIssuer),
+		oauthJWKSURL:  strings.TrimSpace(*oauthJWKSURL),
+		oauthAudience: strings.TrimSpace(*oauthAudience),
 	}
 	// Whitespace-only is a fatal error; unset (empty) means stdio.
 	if config.httpAddr != "" && strings.TrimSpace(config.httpAddr) == "" {
@@ -81,12 +111,28 @@ func parseServerConfig(args []string) (serverConfig, error) {
 	if config.rateLimit < 0 {
 		return serverConfig{}, errors.New("-rate-limit must not be negative")
 	}
+	if *oauthIssuer != config.oauthIssuer || *oauthJWKSURL != config.oauthJWKSURL || *oauthAudience != config.oauthAudience {
+		return serverConfig{}, errors.New("OAuth flag values must not contain leading or trailing whitespace")
+	}
+	oauthValuesSet := 0
+	for _, value := range []string{config.oauthIssuer, config.oauthJWKSURL, config.oauthAudience} {
+		if value != "" {
+			oauthValuesSet++
+		}
+	}
+	if oauthValuesSet != 0 && oauthValuesSet != 3 {
+		return serverConfig{}, errors.New("-oauth-issuer, -oauth-jwks-url, and -oauth-audience must be set together")
+	}
+	config.oauthEnabled = oauthValuesSet == 3
 	if config.httpAddr == "" {
 		if authSet {
 			return serverConfig{}, errors.New("-auth requires -http")
 		}
 		if rateLimitSet {
 			return serverConfig{}, errors.New("-rate-limit requires -http")
+		}
+		if config.oauthEnabled {
+			return serverConfig{}, errors.New("OAuth authentication requires -http")
 		}
 	}
 	return config, nil
@@ -110,6 +156,24 @@ func main() {
 	defer zap.L().Sync() //nolint:errcheck
 
 	//zap.S().Info("Starting MCP Server...")
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	var oauthValidator *auth.OAuthValidator
+	if config.oauthEnabled {
+		oauthValidator, err = auth.NewOAuthValidator(auth.OAuthConfig{
+			Issuer:   config.oauthIssuer,
+			JWKSURL:  config.oauthJWKSURL,
+			Audience: config.oauthAudience,
+		})
+		if err != nil {
+			zap.S().Fatalf("Failed to configure OAuth authentication: %v", err)
+		}
+		if err := oauthValidator.Start(ctx); err != nil {
+			zap.S().Fatalf("Failed to initialize OAuth authentication: %v", err)
+		}
+	}
 
 	assetFolderRoot := os.Getenv("MCP_ASSET_ROOT")
 	if assetFolderRoot == "" {
@@ -146,12 +210,14 @@ func main() {
 	}
 	defer closeStore()
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-
-	handler := newMCPHandler(server)
-	if store != nil {
+	handler := newMCPHandlerWithOAuth(server, oauthValidator)
+	switch {
+	case store != nil && oauthValidator != nil:
+		handler = auth.NewCombinedHandler(handler, store, oauthValidator, config.rateLimit, zap.S())
+	case store != nil:
 		handler = auth.NewHandler(handler, store, config.rateLimit, zap.S())
+	case oauthValidator != nil:
+		handler = auth.NewOAuthHandler(handler, oauthValidator, config.rateLimit, zap.S())
 	}
 	srv := &http.Server{
 		Addr:              config.httpAddr,

@@ -4,7 +4,7 @@ name: CI
 # (fmt/fmt-check, typecheck, vet, test with -race, lint, vuln, coverage),
 # the pre-commit gate, Helm manifest unit tests, the Python stdio end-to-end
 # harness, and a Docker build+smoke test. Jobs run in parallel. The Go gate
-# uses the supported native toolchain (1.27.3). Docker buildx layer caching
+# uses the supported native toolchain (1.27.5). Docker buildx layer caching
 # keeps the image job fast on repeat runs.
 
 on:
@@ -15,14 +15,14 @@ on:
 
 jobs:
   checks:
-    name: Go gate (go 1.27.3)
+    name: Go gate (go 1.27.5)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.27.3"
+          go-version: "1.27.5"
           cache: true
 
       # make check = fmt-check, typecheck, vet, lint, vuln, go test -race
@@ -40,7 +40,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.27.3"
+          go-version: "1.27.5"
           cache: true
 
       - name: Install pre-commit
@@ -117,7 +117,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.27.3"
+          go-version: "1.27.5"
           cache: true
 
       - name: Build binary

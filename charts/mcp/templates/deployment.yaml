@@ -3,6 +3,17 @@
 {{- fail "Bolt allows one process only: auth.enabled requires replicaCount=1 and autoscaling.enabled=false" }}
 {{- end }}
 {{- end }}
+{{- if .Values.auth.oauth.enabled }}
+{{- if not .Values.auth.oauth.issuer }}
+{{- fail "auth.oauth.issuer is required when OAuth authentication is enabled" }}
+{{- end }}
+{{- if not .Values.auth.oauth.audience }}
+{{- fail "auth.oauth.audience is required when OAuth authentication is enabled" }}
+{{- end }}
+{{- if not .Values.auth.oauth.jwksUrl }}
+{{- fail "auth.oauth.jwksUrl is required when OAuth authentication is enabled" }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -58,12 +69,22 @@ spec:
           {{- end }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          {{- if .Values.auth.enabled }}
+          {{- if or .Values.auth.enabled .Values.auth.oauth.enabled }}
           args:
             - "-http"
             - "0.0.0.0:8080"
+            {{- if .Values.auth.enabled }}
             - "-auth"
             - "/data/keys.db"
+            {{- end }}
+            {{- if .Values.auth.oauth.enabled }}
+            - "-oauth-issuer"
+            - {{ .Values.auth.oauth.issuer | quote }}
+            - "-oauth-jwks-url"
+            - {{ .Values.auth.oauth.jwksUrl | quote }}
+            - "-oauth-audience"
+            - {{ .Values.auth.oauth.audience | quote }}
+            {{- end }}
           {{- end }}
           ports:
             - name: http
