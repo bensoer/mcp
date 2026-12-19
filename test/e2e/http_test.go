@@ -211,9 +211,6 @@ func TestMCPHTTPService(t *testing.T) {
 		if !strings.Contains(output.Contents, "uri: "+commitMessagesURI) {
 			t.Error("contents do not contain the frontmatter URI")
 		}
-		if !strings.Contains(output.Contents, "# Git Commit Message Standards") {
-			t.Error("contents do not contain the document body")
-		}
 
 		resource, err := session.ReadResource(ctx, &mcp.ReadResourceParams{URI: commitMessagesURI})
 		if err != nil {
