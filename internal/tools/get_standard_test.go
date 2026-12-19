@@ -1,0 +1,120 @@
+package tools
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestGetStandardReturnsFullDocument(t *testing.T) {
+	contents := validAssetYAML("standards://test/full", "Full Standard")
+	mock := &mockAssetsFinder{
+		paths: []string{"standard.md", "workflow.md"},
+		contents: map[string]string{
+			"standard.md": contents,
+			"workflow.md": validAssetYAML("workflows://test/full", "Full Workflow"),
+		},
+	}
+
+	_, output, err := getStandard(t.Context(), nil, GetStandardInput{URI: "standards://test/full"}, mock)
+	if err != nil {
+		t.Fatalf("getStandard() error: %v", err)
+	}
+	if output.URI != "standards://test/full" {
+		t.Errorf("URI = %q, want %q", output.URI, "standards://test/full")
+	}
+	if output.Contents != contents {
+		t.Errorf("contents mismatch:\ngot:  %q\nwant: %q", output.Contents, contents)
+	}
+	if !strings.Contains(output.Contents, "uri: standards://test/full") {
+		t.Error("contents do not include frontmatter")
+	}
+}
+
+func TestGetStandardValidationErrors(t *testing.T) {
+	mock := &mockAssetsFinder{
+		paths: []string{"workflow.md"},
+		contents: map[string]string{
+			"workflow.md": validAssetYAML("workflows://test/full", "Full Workflow"),
+		},
+	}
+
+	tests := []struct {
+		name      string
+		uri       string
+		wantParts []string
+		notWanted []string
+	}{
+		{
+			name:      "blank URI",
+			uri:       "   ",
+			wantParts: []string{"uri is required", "standards://", "search_standards", "discover_standards"},
+		},
+		{
+			name:      "workflow scheme",
+			uri:       "workflows://test/full",
+			wantParts: []string{"workflows://test/full", "standards://", "search_standards", "discover_standards", "get_workflow", "search_workflows"},
+		},
+		{
+			name:      "unknown standards URI",
+			uri:       "standards://test/missing",
+			wantParts: []string{"standards://test/missing", "search_standards", "discover_standards"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, output, err := getStandard(t.Context(), nil, GetStandardInput{URI: tt.uri}, mock)
+			if err == nil {
+				t.Fatal("getStandard() expected an error")
+			}
+			if output.URI != "" || output.Contents != "" {
+				t.Errorf("output = %#v, want zero value on error", output)
+			}
+			for _, part := range tt.wantParts {
+				if !strings.Contains(err.Error(), part) {
+					t.Errorf("error %q does not contain %q", err.Error(), part)
+				}
+			}
+			for _, part := range tt.notWanted {
+				if strings.Contains(err.Error(), part) {
+					t.Errorf("error %q unexpectedly contains %q", err.Error(), part)
+				}
+			}
+		})
+	}
+}
+
+func TestGetStandardCallTool(t *testing.T) {
+	contents := validAssetYAML("standards://test/full", "Full Standard")
+	mock := &mockAssetsFinder{
+		paths: []string{"standard.md"},
+		contents: map[string]string{
+			"standard.md": contents,
+		},
+	}
+	ctx, cs := newConnectedClient(t, mock)
+
+	tools, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatalf("cs.ListTools() error: %v", err)
+	}
+	found := false
+	for _, tool := range tools.Tools {
+		if tool.Name == GetStandardName {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("tools/list does not include %q", GetStandardName)
+	}
+
+	var output GetStandardOutput
+	unwrapToolResult(t, ctx, cs, GetStandardName, map[string]any{"uri": "standards://test/full"}, &output)
+	if output.URI != "standards://test/full" {
+		t.Errorf("URI = %q, want %q", output.URI, "standards://test/full")
+	}
+	if output.Contents != contents {
+		t.Errorf("contents mismatch:\ngot:  %q\nwant: %q", output.Contents, contents)
+	}
+}
