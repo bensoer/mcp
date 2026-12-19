@@ -57,7 +57,10 @@ func ListAllMetadata(finder utils.AssetsFinder) ([]ResourceMetadata, error) {
 //
 // The 0.65 threshold rejects the invented-topic false positive while retaining
 // the weaker real-typo candidate. Prefer false negatives over false positives.
-const similarityCutoff = 0.65
+const (
+	similarityCutoff = 0.65
+	similarURILimit  = 3
+)
 
 type uriSimilarity struct {
 	metadata   ResourceMetadata
@@ -128,7 +131,7 @@ func unknownURIError(
 	searchTool string,
 	discoverTool string,
 ) error {
-	suggestions, err := FindSimilarURIs(finder, uri, schemePrefix, 3)
+	suggestions, err := FindSimilarURIs(finder, uri, schemePrefix, similarURILimit)
 	if err != nil {
 		resourceType := strings.TrimSuffix(schemePrefix, "://")
 		return fmt.Errorf("failed to find similar %s URIs for %q: %w", resourceType, uri, err)
