@@ -53,6 +53,8 @@ func newMCPHandlerWithOAuth(server *mcp.Server, oauthValidator *auth.OAuthValida
 	return mux
 }
 
+const defaultAPIKeyDBPath = "keys.db"
+
 type protectedResourceMetadata struct {
 	Resource             string   `json:"resource"`
 	AuthorizationServers []string `json:"authorization_servers"`
@@ -77,7 +79,7 @@ func parseServerConfig(args []string) (serverConfig, error) {
 	httpAddr := fs.String("http", "", "host:port for streamable HTTP transport; empty means stdio")
 	authEnabled := fs.Bool("auth", false, "enable HTTP authentication")
 	apiKeyAuth := fs.Bool("api-key-auth", false, "enable HTTP API key authentication")
-	apiKeyDB := fs.String("api-key-db", "", "Bolt database path for HTTP API key authentication")
+	apiKeyDB := fs.String("api-key-db", defaultAPIKeyDBPath, "Bolt database path for HTTP API key authentication")
 	rateLimit := fs.Int("rate-limit", 0, "sustained HTTP requests per second per identity; zero uses defaults")
 	oauthEnabled := fs.Bool("oauth", false, "enable HTTP OAuth resource-server authentication")
 	oauthIssuer := fs.String("oauth-issuer", "", "OAuth token issuer for HTTP resource-server authentication")
@@ -87,9 +89,13 @@ func parseServerConfig(args []string) (serverConfig, error) {
 		return serverConfig{}, err
 	}
 
+	apiKeyDBSet := false
 	rateLimitSet := false
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "rate-limit" {
+		switch f.Name {
+		case "api-key-db":
+			apiKeyDBSet = true
+		case "rate-limit":
 			rateLimitSet = true
 		}
 	})
@@ -133,10 +139,7 @@ func parseServerConfig(args []string) (serverConfig, error) {
 	if config.authEnabled && !config.apiKeyAuth && !config.oauthEnabled {
 		return serverConfig{}, errors.New("-auth requires at least one authentication method: -api-key-auth or -oauth")
 	}
-	if config.apiKeyAuth && config.apiKeyDB == "" {
-		return serverConfig{}, errors.New("-api-key-auth requires -api-key-db")
-	}
-	if config.apiKeyDB != "" && !config.apiKeyAuth {
+	if apiKeyDBSet && !config.apiKeyAuth {
 		return serverConfig{}, errors.New("-api-key-db requires -api-key-auth")
 	}
 	if oauthValuesSet != 0 && oauthValuesSet != 3 {
@@ -149,7 +152,7 @@ func parseServerConfig(args []string) (serverConfig, error) {
 		return serverConfig{}, errors.New("OAuth configuration requires -oauth")
 	}
 	if config.httpAddr == "" {
-		if config.authEnabled || config.apiKeyAuth || config.apiKeyDB != "" || config.oauthEnabled || oauthValuesSet != 0 {
+		if config.authEnabled || config.apiKeyAuth || apiKeyDBSet || config.oauthEnabled || oauthValuesSet != 0 {
 			return serverConfig{}, errors.New("authentication requires -http")
 		}
 		if rateLimitSet {
