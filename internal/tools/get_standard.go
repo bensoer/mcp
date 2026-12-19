@@ -38,17 +38,17 @@ func getStandard(
 	uri := strings.TrimSpace(in.URI)
 	if uri == "" {
 		return nil, GetStandardOutput{}, errors.New(
-			"uri is required: pass a full standards:// URI. Use search_standards or discover_standards to find valid URIs.",
+			"uri is required: pass a full standards:// URI. Use search_standards or discover_standards to find valid URIs",
 		)
 	}
 
 	if !strings.HasPrefix(uri, "standards://") {
 		message := fmt.Sprintf(
-			"uri %q has the wrong scheme: get_standard requires a standards:// URI. Use search_standards or discover_standards to find valid standards URIs.",
+			"uri %q has the wrong scheme: get_standard requires a standards:// URI. Use search_standards or discover_standards to find valid standards URIs",
 			in.URI,
 		)
 		if strings.HasPrefix(uri, "workflows://") {
-			message += " Use get_workflow or search_workflows for workflows:// URIs."
+			message += ". Use get_workflow or search_workflows for workflows:// URIs"
 		}
 		return nil, GetStandardOutput{}, errors.New(message)
 	}
@@ -59,7 +59,7 @@ func getStandard(
 	}
 	if !found {
 		return nil, GetStandardOutput{}, fmt.Errorf(
-			"unknown standards:// URI %q. Use search_standards or discover_standards to find the correct URI.",
+			"unknown standards:// URI %q. Use search_standards or discover_standards to find the correct URI",
 			in.URI,
 		)
 	}
