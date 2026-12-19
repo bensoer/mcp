@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -76,14 +77,11 @@ func FindSimilarURIs(finder utils.AssetsFinder, uri string, schemePrefix string,
 	if err != nil {
 		return nil, err
 	}
+	resources = filterByPrefix(resources, schemePrefix)
 
 	query := strings.ToLower(strings.TrimSpace(uri))
 	candidates := make([]uriSimilarity, 0, len(resources))
 	for _, resource := range resources {
-		if !strings.HasPrefix(resource.URI, schemePrefix) {
-			continue
-		}
-
 		candidate := strings.ToLower(resource.URI)
 		distance := levenshtein.ComputeDistance(query, candidate)
 		maxLength := max(len([]rune(query)), len([]rune(candidate)))
@@ -118,6 +116,34 @@ func FindSimilarURIs(finder utils.AssetsFinder, uri string, schemePrefix string,
 		similar = append(similar, candidate.metadata)
 	}
 	return similar, nil
+}
+
+// unknownURIError builds the error returned when a well-formed URI does not
+// exist. Suggestions are restricted to the requested scheme, while the search
+// and discovery tools remain the safe fallback when no close match qualifies.
+func unknownURIError(
+	finder utils.AssetsFinder,
+	uri string,
+	schemePrefix string,
+	searchTool string,
+	discoverTool string,
+) error {
+	suggestions, err := FindSimilarURIs(finder, uri, schemePrefix, 3)
+	if err != nil {
+		resourceType := strings.TrimSuffix(schemePrefix, "://")
+		return fmt.Errorf("failed to find similar %s URIs for %q: %w", resourceType, uri, err)
+	}
+
+	message := fmt.Sprintf("unknown %s URI %q", schemePrefix, uri)
+	if len(suggestions) > 0 {
+		uris := make([]string, 0, len(suggestions))
+		for _, suggestion := range suggestions {
+			uris = append(uris, suggestion.URI)
+		}
+		message += fmt.Sprintf(". Did you mean: %s?", strings.Join(uris, ", "))
+	}
+	message += fmt.Sprintf(". Use %s or %s to find valid URIs", searchTool, discoverTool)
+	return errors.New(message)
 }
 
 // GetContentsByURI returns the unmodified contents of the asset whose
