@@ -1,6 +1,6 @@
 # Decisions — mcp
 
-- **Go 1.27.3**: single binary, fast startup. Pinned to the patched native Go 1.27.3 toolchain.
+- **Go 1.27.5**: single binary, fast startup. Pinned to the patched native Go 1.27.5 toolchain while retaining Go 1.27.3 as the module language minimum.
 - **MCP SDK v1.8.0**: HTTP is stateless so the server can serve the `2026-07-28` protocol version. The legacy `initialize` handshake remains supported through `2025-11-25`.
 - **Transport**: stdio is the default and `make run` blocks on stdin; `-http` opts into streamable HTTP; HTTP auth is opt-in via `-auth <bolt-path>`, and leaving `-auth` unset keeps the open HTTP server; stdio has no auth; TLS is outside the process; image is distroless nonroot.
 - **`assets/` is payload**: standards for other languages are documents this server serves, not this repo's toolchain.
