@@ -263,6 +263,32 @@ func TestGetContentsByURI(t *testing.T) {
 	}
 }
 
+func TestGetContentsByURI_TrimsFrontmatterURI(t *testing.T) {
+	workflowContents := `---
+uri: "  workflows://test/spaced  "
+name: Spaced Workflow
+---
+# Spaced Workflow
+`
+	mock := &mockAssetsFinder{
+		paths: []string{"workflow.md"},
+		contents: map[string]string{
+			"workflow.md": workflowContents,
+		},
+	}
+
+	contents, found, err := GetContentsByURI(mock, "workflows://test/spaced", "workflows://")
+	if err != nil {
+		t.Fatalf("GetContentsByURI() error: %v", err)
+	}
+	if !found {
+		t.Fatal("GetContentsByURI() found = false, want true")
+	}
+	if string(contents) != workflowContents {
+		t.Errorf("contents = %q, want %q", contents, workflowContents)
+	}
+}
+
 func TestGetContentsByURI_NotFound(t *testing.T) {
 	mock := &mockAssetsFinder{
 		paths: []string{"workflow.md"},
