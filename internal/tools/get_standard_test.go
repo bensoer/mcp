@@ -110,6 +110,27 @@ func TestGetStandardUnknownURIIncludesSimilarURI(t *testing.T) {
 	}
 }
 
+func TestGetStandardUnknownURIWithoutCloseMatch(t *testing.T) {
+	mock := &mockAssetsFinder{
+		paths: []string{"messages.md", "staging.md"},
+		contents: map[string]string{
+			"messages.md": validAssetYAML("standards://git/commit-messages", "Commit Messages Standard"),
+			"staging.md":  validAssetYAML("standards://git/commit-staging", "Commit Staging Standard"),
+		},
+	}
+
+	_, _, err := getStandard(t.Context(), nil, GetStandardInput{URI: "standards://git/pull-requests"}, mock)
+	if err == nil {
+		t.Fatal("getStandard() expected error for unknown uri")
+	}
+	if strings.Contains(err.Error(), "Did you mean") {
+		t.Errorf("error = %q, want no suggestion for an unrelated topic", err)
+	}
+	if !strings.Contains(err.Error(), "search_standards") {
+		t.Errorf("error = %q, want search_standards guidance", err)
+	}
+}
+
 func TestGetStandardCallTool(t *testing.T) {
 	contents := validAssetYAML("standards://test/full", "Full Standard")
 	mock := &mockAssetsFinder{
